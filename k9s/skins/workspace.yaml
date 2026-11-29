@@ -1,0 +1,109 @@
+k9s:
+  body:
+    fgColor: default
+    bgColor: default
+    logoColor: teal
+    logoColorMsg: default
+    logoColorInfo: green
+    logoColorWarn: olive
+    logoColorError: maroon
+  prompt:
+    fgColor: default
+    bgColor: default
+    suggestColor: gray
+    border:
+      command: navy
+      default: teal
+  info:
+    fgColor: default
+    sectionColor: teal
+    cpuColor: green
+    memColor: navy
+    k9sRevColor: gray
+  help:
+    fgColor: default
+    bgColor: default
+    sectionColor: teal
+    keyColor: navy
+    numKeyColor: purple
+  dialog:
+    fgColor: default
+    bgColor: default
+    labelFgColor: teal
+    fieldFgColor: default
+    buttonFgColor: default
+    buttonBgColor: default
+    buttonFocusFgColor: &selectedText '#afd7ff'
+    buttonFocusBgColor: &selectedBackground black
+  frame:
+    border:
+      fgColor: gray
+      focusColor: teal
+    menu:
+      fgColor: default
+      keyColor: navy
+      numKeyColor: purple
+    crumbs:
+      fgColor: *selectedText
+      bgColor: black
+      activeColor: '#005f87'
+    status:
+      newColor: teal
+      modifyColor: navy
+      addColor: green
+      pendingColor: olive
+      errorColor: maroon
+      highlightColor: purple
+      killColor: maroon
+      completedColor: gray
+    title:
+      fgColor: default
+      bgColor: default
+      highlightColor: teal
+      counterColor: navy
+      filterColor: purple
+  views:
+    table:
+      fgColor: default
+      bgColor: default
+      cursorFgColor: *selectedText
+      cursorBgColor: *selectedBackground
+      markColor: olive
+      header:
+        fgColor: teal
+        bgColor: default
+        sorterColor: navy
+        selectedSortColumnColor: navy
+    yaml:
+      keyColor: navy
+      colonColor: gray
+      valueColor: default
+    logs:
+      fgColor: default
+      bgColor: default
+      indicator:
+        fgColor: default
+        bgColor: default
+        toggleOnColor: green
+        toggleOffColor: gray
+    picker:
+      mainColor: default
+      focusColor: teal
+      shortcutColor: navy
+    xray:
+      fgColor: default
+      bgColor: default
+      cursorTextColor: *selectedText
+      cursorColor: *selectedBackground
+      graphicColor: teal
+    charts:
+      bgColor: default
+      chartBgColor: default
+      dialBgColor: default
+      defaultDialColors: [teal, navy]
+      defaultChartColors: [teal, navy]
+      resourceColors:
+        cpu: [green, teal]
+        mem: [navy, purple]
+      focusFgColor: *selectedText
+      focusBgColor: *selectedBackground

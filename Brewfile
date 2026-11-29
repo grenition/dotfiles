@@ -16,6 +16,7 @@ brew "neovim"
 brew "lazygit"
 brew "git-delta"
 brew "lazydocker"
+brew "k9s"
 brew "glances"
 brew "bat"
 

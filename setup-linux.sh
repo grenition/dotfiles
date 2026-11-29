@@ -3,7 +3,7 @@ set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for app in git vim nvim yazi zsh; do
+for app in git vim nvim yazi zsh k9s; do
     bash "$DIR/$app/setup-$app.sh"
 done
 
