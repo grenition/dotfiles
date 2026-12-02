@@ -42,6 +42,9 @@ return {
         },
       },
 
+      gopls = { cmd = { "gopls", "-remote=auto", "-remote.listen.timeout=15m" } },
+      roslyn_ls = { cmd = { "roslyn-language-server", "--stdio", "--daemon-mode" } },
+
       yamlls = {
         settings = {
           yaml = {
