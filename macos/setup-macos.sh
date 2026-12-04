@@ -10,6 +10,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Keyboard
 sh "$DIR/caps-lock/setup-caps-lock.sh"
 defaults write NSGlobalDomain com.apple.keyboard.fnState -bool true
+defaults write NSGlobalDomain TSMLanguageIndicatorEnabled -bool false
 
 # Desktop
 defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false
