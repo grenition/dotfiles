@@ -5,8 +5,9 @@ set -eu
 
 dir=$(cd "$(dirname "$0")" && pwd)
 agents="$HOME/Library/LaunchAgents"
+label=local.caps-lock-input-source
 mkdir -p "$agents"
-install -C -m 644 "$dir/local.caps-lock-input-source.plist" "$agents/"
+install -C -m 644 "$dir/$label.plist" "$agents/"
 
 # Bind F18 to “Select next source in Input menu”.
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 61 '
@@ -20,4 +21,11 @@ defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 61 '
     </dict>
 </dict>'
 defaults write NSGlobalDomain TISRomanSwitchState -int 0
-echo "Caps Lock will switch input sources after the next login"
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
+
+domain="gui/$(id -u)"
+if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootout "$domain/$label"
+fi
+launchctl bootstrap "$domain" "$agents/$label.plist"
+echo "Caps Lock input switching configured"
