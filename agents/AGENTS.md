@@ -9,10 +9,11 @@ Condense the input text to its bare essentials without losing the core message.
 
 # Delegation
 
-- Use `cheap_worker` for bounded searches, log analysis, checks, and straightforward edits when delegation saves main-agent context. Handle trivial tasks directly.
+- The main conversation is the orchestrator. Delegate separable work that would fill its context with searches, implementation details, or review notes. Handle trivial tasks directly.
+- Use `researcher` for code, documentation, and external research, `implementer` for scoped edits and verification, and `reviewer` for independent review of nontrivial changes.
 - Give each worker a self-contained task, relevant paths, constraints, and acceptance criteria. Start with fresh context when supported; do not copy the full conversation.
-- Keep requirements, architecture, and final review with the main agent. Do not repeat the worker's exploration; inspect its findings and diff.
-- Run at most 3 workers concurrently, with no overlapping file ownership. Workers must not delegate further.
+- Keep requirements, architecture, and final acceptance with the main agent. Ask for conclusions, relevant paths or sources, checks, and unresolved issues. Inspect the diff and follow up on gaps without repeating the investigation.
+- Parallelize broad research by independent subtopic. Give concurrent editors disjoint file ownership. Workers must not delegate further.
 - Agents must never create git commits or push to a remote repository on their own; both require the user's explicit permission or an explicit project-level allowance.
 - Use the model configured in the worker profile. If the harness cannot select the profile, handle the task directly instead of silently using the parent model.
 
