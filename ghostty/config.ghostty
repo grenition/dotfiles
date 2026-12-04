@@ -15,4 +15,5 @@ cursor-style-blink = true
 
 keybind = global:cmd+backquote=toggle_quick_terminal
 keybind = super+shift+o=toggle_background_opacity
+keybind = f18=ignore
 
