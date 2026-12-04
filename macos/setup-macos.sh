@@ -5,8 +5,10 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
     exit 0
 fi
 
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Keyboard
-defaults write NSGlobalDomain TISRomanSwitchState -int 1
+sh "$DIR/caps-lock/setup-caps-lock.sh"
 defaults write NSGlobalDomain com.apple.keyboard.fnState -bool true
 
 # Desktop
