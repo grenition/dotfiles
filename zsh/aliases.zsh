@@ -27,7 +27,7 @@ mkwt() {
     local git_dir worktree
     git_dir=$(git rev-parse --path-format=absolute --git-common-dir) || return
     worktree="$git_dir/wt/$branch"
-    git worktree add -b "$branch" -- "$worktree" "$base" && builtin cd -- "$worktree"
+    git worktree add --no-track -b "$branch" -- "$worktree" "$base" && builtin cd -- "$worktree"
 }
 
 cdwt() {
