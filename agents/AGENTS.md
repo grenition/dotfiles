@@ -11,6 +11,7 @@ Condense the input text to its bare essentials without losing the core message.
 
 - The main conversation is the orchestrator. Delegate separable work that would fill its context with searches, implementation details, or review notes. Handle trivial tasks directly.
 - Use `researcher` for code, documentation, and external research, `implementer` for scoped edits and verification, and `reviewer` for independent review of nontrivial changes.
+- Run `cleaner` after the main edits once cumulative session changes exceed 200–300 diff lines: fresh-eyes trim of verbose comments, temp-file removal, and a diff and `.gitignore` sanity check.
 - Give each worker a self-contained task, relevant paths, constraints, and acceptance criteria. Start with fresh context when supported; do not copy the full conversation.
 - Keep requirements, architecture, and final acceptance with the main agent. Ask for conclusions, relevant paths or sources, checks, and unresolved issues. Inspect the diff and follow up on gaps without repeating the investigation.
 - Parallelize broad research by independent subtopic. Give concurrent editors disjoint file ownership. Workers must not delegate further.
