@@ -11,15 +11,23 @@ alias k9s='TCELL_TRUECOLOR=disable k9s'
 alias gl="glances"
 
 mkwt() {
-    if (( $# != 1 )) || [[ -z "$1" ]]; then
-        print -u2 'Usage: mkwt <branch>'
+    local usage='Usage: mkwt <branch> [-b <base>]'
+    local branch base=HEAD
+
+    if (( $# == 1 )); then
+        branch=$1
+    elif (( $# == 3 )) && [[ "$2" == '-b' ]]; then
+        branch=$1 base=$3
+    else
+        print -u2 "$usage"
         return 1
     fi
+    [[ -n "$branch" && -n "$base" ]] || { print -u2 "$usage"; return 1 }
 
     local git_dir worktree
     git_dir=$(git rev-parse --path-format=absolute --git-common-dir) || return
-    worktree="$git_dir/wt/$1"
-    git worktree add -b "$1" -- "$worktree" HEAD && builtin cd -- "$worktree"
+    worktree="$git_dir/wt/$branch"
+    git worktree add -b "$branch" -- "$worktree" "$base" && builtin cd -- "$worktree"
 }
 
 cdwt() {
