@@ -35,7 +35,7 @@ border_lines=0
 # Columns are the top level of the layout: panes of one column share pane_left
 # and stack from top to bottom.
 ordered_panes() {
-    tm list-panes -t "$window_id" -F '#{pane_left} #{pane_top} #{pane_id}' "$@" |
+    tm list-panes -t "$window_id" -f '#{!:#{pane_floating_flag}}' -F '#{pane_left} #{pane_top} #{pane_id}' |
         sort -k1,1n -k2,2n
 }
 
