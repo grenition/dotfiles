@@ -15,5 +15,8 @@ cursor-style-blink = true
 
 keybind = global:cmd+backquote=toggle_quick_terminal
 keybind = super+shift+o=toggle_background_opacity
+# Let terminal applications receive Option+arrows on macOS.
+keybind = alt+left=unbind
+keybind = alt+right=unbind
 keybind = f18=ignore
 
