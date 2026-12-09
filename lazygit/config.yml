@@ -3,6 +3,7 @@ os:
 promptToReturnFromSubprocess: false
 gui:
   scrollHeight: 10
+  wrapLinesInDiffView: false
   theme:
     activeBorderColor: [blue, bold]
     searchingActiveBorderColor: [blue, bold]
@@ -24,6 +25,11 @@ keybinding:
     nextPage: 'J'
     prevBlock-alt2: 'H'
     nextBlock-alt2: 'L'
-    # free H/L from horizontal scroll
-    scrollLeft: ''
-    scrollRight: ''
+    scrollDownMain-alt1: '<ctrl+j>'
+    scrollUpMain-alt1: '<ctrl+k>'
+    scrollLeft: '<ctrl+h>'
+    scrollRight: '<ctrl+l>'
+  commits:
+    moveDownCommit: '<alt+down>'
+    moveUpCommit: '<alt+up>'
+    openLogMenu: '<f4>'
