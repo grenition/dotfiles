@@ -4,13 +4,7 @@ set -eu
 socket=$1
 source_pane=$2
 window=$3
-case "$4" in
-    left)  split=-hb ;;
-    right) split=-h ;;
-    up)    split=-vb ;;
-    down)  split=-v ;;
-    *) exit 2 ;;
-esac
+split=$4
 
 # Other floating panes may have had focus more recently than the tiled pane.
 target=$(tmux -S "$socket" list-panes -t "$window" -r -O activity \
