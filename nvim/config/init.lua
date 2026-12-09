@@ -23,5 +23,10 @@ if not pcall(require, "lazy") then
   vim.cmd.quit()
 end
 
+local popup_theme = vim.env.TMUX_POPUP_THEME
+if popup_theme == "light" or popup_theme == "dark" then
+  vim.o.background = popup_theme
+end
+
 require "lazy_setup"
 require "polish"
