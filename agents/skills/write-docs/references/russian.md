@@ -4,7 +4,7 @@ Write direct, neutral Russian. Apply these editorial checks to remove repetitive
 
 ## Punctuation
 
-- Prefer sentences that do not need a long dash as their default connector. When em or en dashes recur between subjects, explanations, or conclusions, use a direct verb, a suitable conjunction, or separate sentences. Keep any logical relation within the source's claims. Rebuild the sentence instead of mechanically replacing every dash with a hyphen, colon, or parentheses.
+- Actively reduce repeated long dashes, especially em dashes (U+2014), used for pauses, explanations, and conclusions. Prefer phrasing without a dash when a direct verb, a suitable conjunction, or separate sentences express the same meaning. Preserve the actor, conditions, and order of actions. Rebuild the sentence instead of mechanically replacing every dash with a hyphen, colon, or parentheses.
 - Move essential parenthetical explanations into the sentence or a separate sentence. Remove an aside only when it repeats information or contributes nothing. Preserve the conditions, exceptions, and uncertainty it contains. Keep parentheses for useful compact notation, units, acronym expansions, and references.
 - Remove decorative quotation marks around ordinary words and established terms. Avoid repeatedly presenting each concept as a newly coined or ironic label with guillemets (U+00AB/U+00BB). Keep quotation marks needed for quotations, titles, exact labels, or a genuine special meaning; follow the target document's quotation style. Merely changing the shape of the quotes does not remove the clutter.
 - Keep direct quotations, code, mathematical notation, numerical ranges, names, and mandatory wording intact. Restructure surrounding prose when necessary. Do not remove grammatically necessary punctuation from an otherwise unchanged sentence.
@@ -30,6 +30,14 @@ Write direct, neutral Russian. Apply these editorial checks to remove repetitive
 - Keep a professional register. Do not introduce chat slang, rhetorical questions, personal reactions, deliberate errors, or arbitrary unevenness to make the prose appear human.
 
 ## Examples
+
+Before:
+
+> Сервис проверяет запрос — затем сохраняет данные — после этого возвращает ответ.
+
+After:
+
+> Сервис проверяет запрос, затем сохраняет данные. После сохранения он возвращает ответ.
 
 Before:
 
