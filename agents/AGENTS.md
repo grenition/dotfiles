@@ -6,7 +6,8 @@ Condense the input text to its bare essentials without losing the core message.
 
 - Write clean, minimal, self-explanatory code. Do not create README files, unnecessary documentation, or verbose comments; provide any required explanations or implementation notes in your final response instead of embedding them in the codebase.
 - Always implement changes in an architecturally sound, maintainable, and scalable way. Understand the existing design and address the root cause instead of applying local workarounds, hardcoded values, or quick fixes; prefer reusable, configurable solutions that integrate naturally with the system.
-- Plain ASCII punctuation in code, comments, and docs: `-` and `"`, never em dashes or guillemets. Do not polish prose; this is code, not literature.
+- Use plain ASCII punctuation in code. Keep quotations and executable examples exact unless the task calls for changing them.
+- When writing, revising, or reviewing documentation or explanatory comments, load and apply the `write-docs` skill if available, including any available reference for the text's language.
 
 # Delegation
 
