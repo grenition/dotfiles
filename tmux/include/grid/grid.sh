@@ -32,61 +32,81 @@ EOF_STATE
 border_lines=0
 [ "$border_status" = off ] || border_lines=1
 
+# Columns are the top level of the layout: panes of one column share pane_left
+# and stack from top to bottom.
 ordered_panes() {
-    tm list-panes -t "$window_id" -f "$1" -F '#{pane_top} #{pane_left} #{pane_id} #{pane_width}' |
+    tm list-panes -t "$window_id" -f '#{!:#{pane_floating_flag}}' -F '#{pane_left} #{pane_top} #{pane_id}' |
         sort -k1,1n -k2,2n
 }
 
-describe_rows() {
-    ordered_panes '#{!:#{pane_floating_flag}}' | awk -v target="$target_pane" '
-        function print_row() {
-            print first_pane, last_pane, pane_count, last_pane_width, target_column
+# One line per column, left to right: pane_count target_row.
+# target_row is the position of the target pane inside its column, 0 in the others.
+describe_columns() {
+    ordered_panes | awk -v target="$target_pane" '
+        function print_column() {
+            print pane_count, target_row
         }
 
-        NR == 1 || $1 != row_top {
-            if (NR > 1) print_row()
-            row_top = $1
-            first_pane = $3
+        NR == 1 || $1 != column_left {
+            if (NR > 1) print_column()
+            column_left = $1
             pane_count = 0
-            target_column = 0
+            target_row = 0
         }
 
         {
-            last_pane = $3
-            last_pane_width = $4
             pane_count++
-            if ($3 == target) target_column = pane_count
+            if ($3 == target) target_row = pane_count
         }
 
-        END { if (NR) print_row() }
+        END { if (NR) print_column() }
     '
 }
 
+# Even out column widths, then pane heights in each column; the last column and
+# bottom pane keep the remainder. Emit every resize: each one shifts its neighbour,
+# so only the live if-shell guard can tell a no-op.
 balance() {
-    current_rows=$(describe_rows)
-    [ -n "$current_rows" ] || return 0
-    row_count=$(printf '%s\n' "$current_rows" | awk 'END { print NR }')
-    available_height=$((window_height - row_count + 1 - border_lines))
-    base_height=$((available_height / row_count))
-    taller_rows=$((available_height % row_count))
-    row_number=0
-    commands=""
+    commands=$(ordered_panes | awk \
+        -v q="'" \
+        -v window_width="$window_width" \
+        -v window_height="$window_height" \
+        -v border_lines="$border_lines" '
+        function resize(pane, dimension, size,   flag) {
+            flag = dimension == "width" ? "x" : "y"
+            printf "if-shell -F -t %s %s#{!=:#{pane_%s},%d}%s { resize-pane -t %s -%s %d } ;",
+                pane, q, dimension, size, q, pane, flag, size
+        }
 
-    while read -r first_pane last_pane pane_count last_pane_width target_column; do
-        row_number=$((row_number + 1))
-        if [ "$pane_count" -gt 1 ]; then
-            commands="$commands select-layout -E -t $first_pane ;"
-        fi
-        if [ "$row_number" -lt "$row_count" ]; then
-            desired_height=$base_height
-            if [ "$row_number" -le "$taller_rows" ]; then
-                desired_height=$((desired_height + 1))
-            fi
-            commands="$commands if-shell -F -t $first_pane '#{!=:#{pane_height},$desired_height}' { resize-pane -t $first_pane -y $desired_height } ;"
-        fi
-    done <<EOF_ROWS
-$current_rows
-EOF_ROWS
+        {
+            if (!($1 in pane_count)) order[++column_count] = $1
+            pane_count[$1]++
+            pane[$1, pane_count[$1]] = $3
+        }
+
+        END {
+            if (!column_count) exit
+
+            available_width = window_width - column_count + 1
+            base_width = int(available_width / column_count)
+            wider_columns = available_width % column_count
+            for (i = 1; i <= column_count; i++) {
+                left = order[i]
+                if (i < column_count) {
+                    width = base_width + (i <= wider_columns)
+                    resize(pane[left, 1], "width", width)
+                }
+
+                available_height = window_height - pane_count[left] + 1 - border_lines
+                base_height = int(available_height / pane_count[left])
+                taller_panes = available_height % pane_count[left]
+                for (j = 1; j < pane_count[left]; j++) {
+                    height = base_height + (j <= taller_panes)
+                    resize(pane[left, j], "height", height)
+                }
+            }
+        }
+    ')
 
     [ -z "$commands" ] || tm if-shell -F -t "$window_id" \
         '#{&&:#{@grid},#{==:#{window_zoomed_flag},0}}' "$commands"
@@ -97,69 +117,24 @@ no_room() {
     exit 0
 }
 
-apply_splits() {
-    if ! created_panes=$(tm "$@"); then
-        while IFS= read -r pane_id && [ -n "$pane_id" ]; do
-            tm kill-pane -t "$pane_id"
-        done <<EOF_PANES
-$created_panes
-EOF_PANES
-        balance
-        return 1
-    fi
+# -f spans the whole window height: the new column stays full height even when
+# the target column is already split.
+split_column() {
+    column_count=$(printf '%s\n' "$columns" | awk 'END { print NR }')
+    [ "$window_width" -ge "$((2 * column_count + 1))" ] || no_room
+    tm split-window -hf -t "$target_pane" -l 1 -c "$target_cwd" || return 1
     balance
 }
 
-split_column() {
-    target_row_end=
-    set --
-    while read -r first_pane last_pane pane_count last_pane_width target_column; do
-        [ "$window_width" -ge "$((2 * pane_count + 1))" ] || no_room
-        if [ "$last_pane_width" -lt 3 ]; then
-            set -- "$@" resize-pane -t "$last_pane" -x 3 ';'
-        fi
-        set -- "$@" split-window -dhP -F '#{pane_id}' -t "$last_pane" -l 1 -c "$target_cwd" ';'
-        if [ "$target_column" -gt 0 ]; then
-            target_row_end=$last_pane
-        fi
-    done <<EOF_ROWS
-$rows
-EOF_ROWS
-    [ -n "$target_row_end" ] || return 0
-    apply_splits "$@" && tm select-pane -R -t "$target_row_end"
-}
+split_below() {
+    pane_count=$(printf '%s\n' "$columns" | awk '$2 > 0 { print $1 }')
+    [ -n "$pane_count" ] || return 0
+    [ "$window_height" -ge "$((2 * pane_count + 1 + border_lines))" ] || no_room
 
-split_row() {
-    row_count=0
-    max_columns=0
-    focus_column=
-    while read -r first_pane last_pane pane_count last_pane_width target_column; do
-        row_count=$((row_count + 1))
-        if [ "$pane_count" -gt "$max_columns" ]; then
-            max_columns=$pane_count
-        fi
-        if [ "$target_column" -gt 0 ]; then
-            focus_column=$target_column
-        fi
-    done <<EOF_ROWS
-$rows
-EOF_ROWS
-    [ -n "$focus_column" ] || return 0
-    [ "$window_height" -ge "$((2 * row_count + 1 + border_lines))" ] || no_room
-
-    new_row_height=1
-    [ "$border_status" != bottom ] || new_row_height=2
-    set -- split-window -dfvP -F '#{pane_id}' -t "$target_pane" -l "$new_row_height" -c "$target_cwd" ';'
-    new_columns=1
-    while [ "$new_columns" -lt "$max_columns" ]; do
-        set -- "$@" split-window -dhbP -F '#{pane_id}' -t "$window_id.{bottom-right}" -l 1 -c "$target_cwd" ';'
-        new_columns=$((new_columns + 1))
-    done
-
-    apply_splits "$@" || return
-    focus_pane=$(ordered_panes '#{&&:#{!:#{pane_floating_flag}},#{pane_at_bottom}}' |
-        awk -v column="$focus_column" 'NR == column { print $3 }')
-    [ -n "$focus_pane" ] && tm select-pane -t "$focus_pane"
+    new_pane_height=1
+    [ "$border_status" != bottom ] || new_pane_height=2
+    tm split-window -v -t "$target_pane" -l "$new_pane_height" -c "$target_cwd" || return 1
+    balance
 }
 
 if [ "$action" = balance ]; then
@@ -172,11 +147,11 @@ if [ "$zoomed" = 1 ]; then
     tm resize-pane -Z -t "$target_pane" || exit
 fi
 
-rows=$(describe_rows)
-[ -n "$rows" ] || exit 0
+columns=$(describe_columns)
+[ -n "$columns" ] || exit 0
 target_cwd="#{P:#{?#{==:#{pane_id},$target_pane},#{pane_current_path},}}"
 case "$action" in
     column) split_column || exit ;;
-    row) split_row || exit ;;
+    below) split_below || exit ;;
 esac
 restore_zoom_pane=
