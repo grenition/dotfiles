@@ -33,12 +33,12 @@ border_lines=0
 [ "$border_status" = off ] || border_lines=1
 
 ordered_panes() {
-    tm list-panes -t "$window_id" -F '#{pane_top} #{pane_left} #{pane_id} #{pane_width}' "$@" |
+    tm list-panes -t "$window_id" -f "$1" -F '#{pane_top} #{pane_left} #{pane_id} #{pane_width}' |
         sort -k1,1n -k2,2n
 }
 
 describe_rows() {
-    ordered_panes | awk -v target="$target_pane" '
+    ordered_panes '#{!:#{pane_floating_flag}}' | awk -v target="$target_pane" '
         function print_row() {
             print first_pane, last_pane, pane_count, last_pane_width, target_column
         }
@@ -157,7 +157,7 @@ EOF_ROWS
     done
 
     apply_splits "$@" || return
-    focus_pane=$(ordered_panes -f '#{pane_at_bottom}' |
+    focus_pane=$(ordered_panes '#{&&:#{!:#{pane_floating_flag}},#{pane_at_bottom}}' |
         awk -v column="$focus_column" 'NR == column { print $3 }')
     [ -n "$focus_pane" ] && tm select-pane -t "$focus_pane"
 }
