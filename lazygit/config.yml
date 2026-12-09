@@ -16,6 +16,7 @@ gui:
     inactiveViewSelectedLineBgColor: ['#E3E3E3']
 git:
   diffRenderers:
+    - command: hunk pager
     - command: delta --{{colorScheme}} --features=workspace-{{colorScheme}} --paging=never
 keybinding:
   universal:
