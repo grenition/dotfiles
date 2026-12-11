@@ -1,11 +1,11 @@
 return {
   dark = {
-    bg = "#1E1E1E",
+    bg = "#161616",
     fg = "#D4D4D4",
-    panel = "#252525",
-    hover = "#2D2D2D",
-    selection = "#3A3A3A",
-    border = "#484848",
+    panel = "#1E1E1E",
+    hover = "#262626",
+    selection = "#323232",
+    border = "#424242",
     muted = "#999999",
     accent = "#75A9D6",
     error = "#E08585",

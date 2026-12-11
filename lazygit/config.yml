@@ -9,8 +9,8 @@ gui:
     searchingActiveBorderColor: [blue, bold]
   darkTheme:
     inactiveBorderColor: ['#999999']
-    selectedLineBgColor: ['#3A3A3A']
-    inactiveViewSelectedLineBgColor: ['#2D2D2D']
+    selectedLineBgColor: ['#323232']
+    inactiveViewSelectedLineBgColor: ['#262626']
   lightTheme:
     inactiveBorderColor: ['#636363']
     selectedLineBgColor: ['#D3D3D3']

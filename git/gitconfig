@@ -26,10 +26,10 @@
 
 [delta "workspace-dark"]
     syntax-theme = Visual Studio Dark+
-    minus-style = syntax "#38282B"
-    minus-emph-style = syntax "#61373D"
-    plus-style = syntax "#27352B"
-    plus-emph-style = syntax "#3D5740"
+    minus-style = syntax "#302023"
+    minus-emph-style = syntax "#592F35"
+    plus-style = syntax "#1F2D23"
+    plus-emph-style = syntax "#354F38"
 
 [delta "workspace-light"]
     syntax-theme = GitHub

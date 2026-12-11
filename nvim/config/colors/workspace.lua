@@ -14,15 +14,15 @@ vim.g.terminal_color_0 = vim.o.background == "light" and c.fg or c.panel
 
 local highlights = require("workspace.syntax")(c.syntax)
 local groups = {
-  { { "Normal", "NormalNC", "SignColumn" }, { fg = c.fg, bg = c.bg } },
-  { { "LineNr", "LineNrAbove", "LineNrBelow", "FoldColumn" }, { fg = c.muted, bg = c.bg } },
+  { { "Normal", "NormalNC", "SignColumn" }, { fg = c.fg, bg = "NONE" } },
+  { { "LineNr", "LineNrAbove", "LineNrBelow", "FoldColumn" }, { fg = c.muted, bg = "NONE" } },
   { { "CursorLine", "CursorColumn", "ColorColumn" }, { bg = c.panel } },
   { { "CursorLineNr" }, { fg = c.fg, bg = c.panel } },
   { { "StatusLine", "StatusLineNC", "TabLine", "TabLineFill", "WinBar", "WinBarNC" }, { fg = c.muted, bg = c.panel } },
-  { { "TabLineSel" }, { fg = c.accent, bg = c.bg } },
+  { { "TabLineSel" }, { fg = c.accent, bg = "NONE" } },
   { { "NeoTreeTabInactive", "NeoTreeTabSeparatorInactive", "NeoTreeTabSeparatorActive" }, { fg = c.muted, bg = c.panel } },
-  { { "NeoTreeTabActive" }, { fg = c.accent, bg = c.bg, bold = true } },
-  { { "WinSeparator" }, { fg = c.border, bg = c.bg } },
+  { { "NeoTreeTabActive" }, { fg = c.accent, bg = "NONE", bold = true } },
+  { { "WinSeparator" }, { fg = c.border, bg = "NONE" } },
   { { "SnacksIndent" }, { fg = c.selection } },
   { { "SnacksIndentScope" }, { fg = c.accent } },
   { { "FloatBorder", "FloatTitle" }, { fg = c.muted, bg = c.panel } },
