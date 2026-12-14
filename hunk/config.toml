@@ -1,0 +1,59 @@
+theme = "terminal"
+scroll_off = 8
+sidebar = true
+agent_notes = true
+
+[vcs]
+watch = true
+
+[keybindings]
+"hunk.review.scrollCodeLeft" = ["h", "left", "shift+left"]
+"hunk.review.scrollCodeRight" = ["l", "right", "shift+right"]
+"hunk.view.toggleLineNumbers" = "#"
+"hunk.review.pageDown" = ["ctrl+f", "ctrl+j", "pagedown", "space", "f"]
+"hunk.review.pageUp" = ["ctrl+b", "ctrl+k", "pageup", "b", "shift+space"]
+"hunk.review.jumpToTop" = ["g", "home", "ctrl+up"]
+"hunk.review.jumpToBottom" = ["G", "end", "ctrl+down"]
+"hunk.review.previousFile" = [",", "ctrl+h", "backspace", "shift+tab"]
+"hunk.review.nextFile" = [".", "ctrl+l", "tab"]
+"hunk.app.toggleFocusArea" = "ctrl+p"
+
+[themes.workspace-dark]
+base = "dark-plus"
+background = "#161616"
+panel = "#1E1E1E"
+panelAlt = "#262626"
+border = "#424242"
+accent = "#75A9D6"
+accentMuted = "#323232"
+text = "#D4D4D4"
+muted = "#999999"
+contextBg = "#161616"
+lineNumberBg = "#161616"
+lineNumberFg = "#999999"
+addedBg = "#1F2D23"
+removedBg = "#302023"
+addedContentBg = "#354F38"
+removedContentBg = "#592F35"
+addedSignColor = "#8EBB8A"
+removedSignColor = "#E08585"
+
+[themes.workspace-light]
+base = "light-plus"
+background = "#F5F5F5"
+panel = "#EBEBEB"
+panelAlt = "#E3E3E3"
+border = "#B8B8B8"
+accent = "#356C9B"
+accentMuted = "#D3D3D3"
+text = "#303030"
+muted = "#636363"
+contextBg = "#F5F5F5"
+lineNumberBg = "#F5F5F5"
+lineNumberFg = "#636363"
+addedBg = "#E3ECDD"
+removedBg = "#F3E2E2"
+addedContentBg = "#BCD8B6"
+removedContentBg = "#EABDBD"
+addedSignColor = "#427542"
+removedSignColor = "#B34343"

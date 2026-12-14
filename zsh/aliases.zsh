@@ -5,6 +5,7 @@ alias c="clear"
 
 alias n="nvim ."
 alias g="lazygit"
+alias h="hunk-review"
 alias d="lazydocker"
 alias k9s='TCELL_TRUECOLOR=disable k9s'
 

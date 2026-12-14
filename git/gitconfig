@@ -16,25 +16,3 @@
 
 [fetch]
     prune = true
-
-[delta]
-    keep-plus-minus-markers = true
-    file-style = bold blue
-    file-decoration-style = none
-    hunk-header-style = syntax
-    hunk-header-decoration-style = none
-
-[delta "workspace-dark"]
-    syntax-theme = Visual Studio Dark+
-    minus-style = syntax "#302023"
-    minus-emph-style = syntax "#592F35"
-    plus-style = syntax "#1F2D23"
-    plus-emph-style = syntax "#354F38"
-
-[delta "workspace-light"]
-    syntax-theme = GitHub
-    minus-style = syntax "#F3E2E2"
-    minus-emph-style = syntax "#EABDBD"
-    plus-style = syntax "#E3ECDD"
-    plus-emph-style = syntax "#BCD8B6"
-

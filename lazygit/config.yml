@@ -17,7 +17,13 @@ gui:
     inactiveViewSelectedLineBgColor: ['#E3E3E3']
 git:
   diffRenderers:
-    - command: delta --{{colorScheme}} --features=workspace-{{colorScheme}} --paging=never
+    - command: hunk pager --theme workspace-{{colorScheme}}
+customCommands:
+  - key: 'E'
+    context: files
+    description: Review local changes in Hunk
+    command: hunk-review
+    output: terminal
 keybinding:
   universal:
     # vim-style fast jumps, mirrors nvim HJKL

@@ -9,6 +9,11 @@ Condense the input text to its bare essentials without losing the core message.
 - Use plain ASCII punctuation in code. Keep quotations and executable examples exact unless the task calls for changing them.
 - When writing, revising, or reviewing documentation or explanatory comments, load and apply the `write-docs` skill if available, including any available reference for the text's language.
 
+# Hunk
+
+- When the user asks about Hunk comments, use the `hunk-review` skill. From the worktree root, read their notes with `hunk session comment list --repo . --type user --json`.
+- Check each note against the current code. Answer questions inline with `--reply-to <note-id>`. Apply and verify requested fixes. Preserve the user's notes unless asked to remove them.
+
 # Delegation
 
 - The main conversation is the orchestrator. Delegate separable work that would fill its context with searches, implementation details, or review notes. Handle trivial tasks directly.
