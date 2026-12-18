@@ -1,7 +1,6 @@
----
-name: write-sh
-description: Write and refactor small shell scripts so their behavior is easy to follow and extend.
----
+# Shell scripts
+
+Write and refactor small shell scripts so their behavior is easy to follow and extend.
 
 - Give each script one responsibility. Keep its main flow readable from top to bottom.
 - Extract a named function when several commands form one operation or when callers would otherwise duplicate logic. Keep straightforward commands inline.

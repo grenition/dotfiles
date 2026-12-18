@@ -11,8 +11,4 @@ if [[ -e "$CONFIG_DIR/agents" && ! -L "$CONFIG_DIR/agents" ]]; then
 fi
 ln -sfn -- "$DIR/subagents/codex" "$CONFIG_DIR/agents"
 
-if [[ "${INSTALL_NPM_SKILLS:-}" == "true" ]]; then
-    sh "$DIR/scripts/install-npm-skills.sh" --agent codex
-fi
-
 echo "Codex configuration installed"
