@@ -4,7 +4,7 @@
   "type": "row",
   "titlebar": "none",
   "traffic_lights": [12, 16],
-  "terminal_padding": [6, 12],
+  "terminal_padding": [10, 14],
   "background": "background",
   "children": [
     {
@@ -67,14 +67,19 @@
         {
           "id": "main",
           "type": "block",
-          "background": "border",
+          "background": "chrome",
+          "padding": 4,
           "content": {
             "tab": "active",
             "pane": {
-              "gap": 1,
+              "gap": 4,
               "background": "background",
-              "veil": 0.12,
-              "lone": false
+              "border": { "width": 1, "color": "border" },
+              "focus": { "width": 1, "color": "accent" },
+              "focus_lone": false,
+              "lone": true,
+              "corners": { "radii": [11, 11, 11, 11], "outside": "chrome" },
+              "veil": 0.12
             }
           }
         }
