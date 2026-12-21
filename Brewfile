@@ -28,3 +28,7 @@ brew "mise"
 brew "go"
 brew "python"
 cask "dotnet-sdk"
+
+# Desktop apps
+cask "herdr-app"
+
