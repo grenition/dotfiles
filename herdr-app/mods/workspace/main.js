@@ -186,11 +186,6 @@ export default class Workspace extends View {
       run("layout.hide", { id: "sidebar" });
       if (!all.length) run("space.new");
     }
-    const show = (all.find((s) => s.active)?.tabs.length ?? 0) > 1;
-    if (!checking() && this.showTabs !== show) {
-      this.showTabs = show;
-      run(show ? "layout.show" : "layout.hide", { id: "tabs" });
-    }
     return div();
   }
 }

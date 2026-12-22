@@ -1,5 +1,5 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
-import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
   spaces,
   panes,
@@ -253,11 +253,10 @@ export default class Tabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
-    const restore = sidebar?.hidden ? 28 : 0;
-    const compact = rowWidth - Math.max(11, lightsPadding) - restore - 40 < 90;
+    const compact = rowWidth - Math.max(11, lightsPadding) - 40 < 90;
     const left = Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
-    const tabWidth = rowWidth - left - right - restore - 28;
+    const tabWidth = rowWidth - left - right - 28;
     const narrowTab = tabWidth < 145;
 
     const stop = (_e, cx) => cx.stop_propagation();
@@ -516,32 +515,6 @@ export default class Tabs extends View {
         this.wheel(e);
         this.measure(cx);
       })
-      .when(Boolean(sidebar?.hidden), (el) =>
-        el.child(
-          h_flex()
-            .h(TAB_HEIGHT)
-            .self_end()
-            .flex_none()
-            .items_center()
-            .child(
-              Button.new("restore-sidebar")
-                .size(28)
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(6)
-                .text_color(t.muted)
-                .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                .focus((s) => s.bg(t.selected))
-                .accessibility_label("Show sidebar")
-                .tooltip("Show sidebar")
-                .on_mouse_down("left", stop)
-                .on_click(() => run("layout.show", { id: "sidebar" }))
-                .child(svg("mods/workspace-chrome/sidebar.svg").size(15)),
-            ),
-        ),
-      )
       .when(hiddenLeft.length > 0, (el) => el.child(more("left", hiddenLeft)))
       .child(
         div()
