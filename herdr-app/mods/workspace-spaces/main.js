@@ -4,6 +4,7 @@ import {
   agents,
   closeOverlay,
   home,
+  layout,
   panes,
   props,
   run,
@@ -147,6 +148,9 @@ export default class Picker extends View {
 
   render() {
     const t = theme();
+    const work = layout()?.children?.find((node) => node.id === "work");
+    const pane = work?.children?.find((node) => node.id === "main")?.content?.pane;
+    const border = pane?.focus ?? pane?.border;
     const list = this.list();
     const isAgents = this.scope === "agents";
     const index = Math.max(
@@ -217,6 +221,9 @@ export default class Picker extends View {
       .p(14)
       .gap(10)
       .bg(t.popover)
+      .rounded(pane?.corners?.radii[0] ?? pane?.radius ?? 0)
+      .border(border?.width ?? 1)
+      .border_color(t[border?.color] ?? border?.color ?? t.border)
       .text_color(t.foreground)
       .text_size(14)
       .when(this.searching, (el) =>

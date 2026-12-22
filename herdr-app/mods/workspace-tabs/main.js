@@ -134,7 +134,9 @@ export default class Tabs extends View {
     const selected = menu.tabs[menu.at]?.id;
     const index = tabs.findIndex((tab) => tab.id === selected);
     const at = index >= 0 ? index : Math.min(menu.at, tabs.length - 1);
-    const scrollable = tabs.length > 9;
+    const maxRows = 9;
+    const rowHeight = 31;
+    const scrollable = tabs.length > maxRows;
     if (at !== menu.at && scrollable) menu.scroll.scroll_to_item(at);
     menu.at = at;
     menu.tabs = tabs;
@@ -142,17 +144,15 @@ export default class Tabs extends View {
       close();
       run("tab.select", { id: tab.id });
     };
-    return v_flex()
+    const list = v_flex()
       .id("hidden-tabs")
       .track_focus(menu.focus)
       .w_full()
       .min_h(0)
-      .p(5)
-      .bg(t.popover)
       .text_size(12.8)
       .when(scrollable, (el) =>
         el
-          .h(300)
+          .h(maxRows * rowHeight)
           .overflow_y_scrollbar()
           .mode("hover")
           .track_scroll(menu.scroll),
@@ -176,7 +176,7 @@ export default class Tabs extends View {
           const program = lead?.program;
           return h_flex()
             .id(`hidden-tab-${tab.id}`)
-            .h(31)
+            .h(rowHeight)
             .px(8)
             .gap(9)
             .rounded(7)
@@ -215,6 +215,18 @@ export default class Tabs extends View {
             );
         }),
       );
+    const work = layout()?.children?.find((node) => node.id === "work");
+    const pane = work?.children?.find((node) => node.id === "main")?.content?.pane;
+    const border = pane?.focus ?? pane?.border;
+    return div()
+      .w_full()
+      .min_h(0)
+      .p(4)
+      .bg(t.popover)
+      .rounded(pane?.corners?.radii[0] ?? pane?.radius ?? 0)
+      .border(border?.width ?? 1)
+      .border_color(t[border?.color] ?? border?.color ?? t.border)
+      .child(list);
   }
 
   render(cx) {
@@ -441,8 +453,8 @@ export default class Tabs extends View {
               openOverlay({
                 mod: "workspace-tabs",
                 kind: "popup",
+                frame: "none",
                 width: 220,
-                height: Math.min(310, hidden.length * 31 + 10),
                 props: { hidden },
               }),
             )

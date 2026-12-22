@@ -5,6 +5,7 @@ import {
   exec,
   focused,
   hc,
+  layout,
   machines,
   nextCommand,
   notify,
@@ -73,15 +74,22 @@ async function popup(tool) {
   const result = await hc(args);
   if (result.code !== 0) throw new Error(result.stderr);
   const terminal = JSON.parse(result.stdout).address;
+  const work = layout()?.children?.find((node) => node.id === "work");
+  const pane = work?.children?.find((node) => node.id === "main")?.content?.pane;
   const size = tool === "shell" ? 0.8 : 0.9;
   openOverlay({
     kind: "dialog",
     width: size,
     height: size,
     modal: true,
+    frame: "none",
     layout: {
       id: "popup",
       type: "column",
+      background: pane?.background,
+      border: pane?.focus ?? pane?.border,
+      radius: pane?.corners?.radii[0] ?? pane?.radius,
+      padding: 4,
       children: [
         { id: "tool", type: "block", content: { terminal } },
         {
@@ -105,6 +113,7 @@ async function command(action) {
       mod: "workspace-spaces",
       props: { scope: action },
       kind: "dialog",
+      frame: "none",
       width: 540,
     });
   } else if (

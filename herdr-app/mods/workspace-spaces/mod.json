@@ -1,5 +1,5 @@
 {
   "place": "none",
   "title": "Agents",
-  "overlay": { "kind": "dialog", "width": 540 }
+  "overlay": { "kind": "dialog", "frame": "none", "width": 540 }
 }
