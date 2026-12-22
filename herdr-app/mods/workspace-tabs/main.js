@@ -11,6 +11,7 @@ import {
   window,
   layout,
   settings,
+  shared,
 } from "herdr";
 
 const clean = (s) =>
@@ -19,6 +20,7 @@ const clean = (s) =>
     .replace(/^\[ [!.] \] /, "")
     .trim();
 const TAB_HEIGHT = 35;
+const GRID_INDICATOR_WIDTH = 42;
 
 function label(tab, lead) {
   const prog = lead?.program?.name;
@@ -216,7 +218,8 @@ export default class Tabs extends View {
         }),
       );
     const work = layout()?.children?.find((node) => node.id === "work");
-    const pane = work?.children?.find((node) => node.id === "main")?.content?.pane;
+    const pane = work?.children?.find((node) => node.id === "main")?.content
+      ?.pane;
     const border = pane?.focus ?? pane?.border;
     return div()
       .w_full()
@@ -236,6 +239,7 @@ export default class Tabs extends View {
     const shown = space?.tabs ?? [];
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
+    const gridEnabled = shared("workspace.grid")?.includes(selected);
     const allPanes = panes();
     const root = layout();
     const sidebar = root?.children?.find((node) => node.id === "sidebar");
@@ -252,7 +256,9 @@ export default class Tabs extends View {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
-    const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
+    const indicatorWidth = gridEnabled ? GRID_INDICATOR_WIDTH : 0;
+    const rowWidth =
+      (this.rowWidth ?? Infinity) / settings().zoom - indicatorWidth;
     const compact = rowWidth - Math.max(11, lightsPadding) - 40 < 90;
     const left = Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
@@ -566,6 +572,17 @@ export default class Tabs extends View {
             ),
           ),
       )
-      .child(div().flex_1());
+      .child(div().flex_1())
+      .when(gridEnabled, (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .ml(10)
+            .text_size(11.5)
+            .font_semibold()
+            .text_color(t.accent)
+            .child("GRID"),
+        ),
+      );
   }
 }

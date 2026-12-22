@@ -1,16 +1,11 @@
 import { View, div } from "gpui-kit";
 import {
   checking,
-  closeOverlay,
-  exec,
   focused,
-  hc,
-  layout,
   machines,
   nextCommand,
   notify,
   openOverlay,
-  panes,
   props,
   run,
   setShared,
@@ -18,10 +13,10 @@ import {
   spaces,
   terminals,
 } from "herdr";
+import { Popup } from "./popup.js";
 
 const directions = { left: "h", down: "j", up: "k", right: "l" };
 const splits = { "split-right": "right", "split-down": "down" };
-const popups = new Set();
 
 function navigate(direction) {
   const { pane, terminal } = focused() ?? {};
@@ -36,78 +31,15 @@ function navigate(direction) {
   }
 }
 
-function split(direction) {
-  const popup = [...popups].at(-1);
-  if (popup) popup.dock(direction);
-  else run("pane.split", { direction });
-}
-
-function isLive(terminal) {
-  return terminals().some((t) => t.address === terminal && t.state === "live");
-}
-
-function hasPane(terminal) {
-  return panes().some((pane) => pane.terminal === terminal);
-}
-
-async function popup(tool) {
-  const cwd = focused()?.cwd;
-  const machine = spaces().find((space) => space.active)?.machine;
-  if (tool === "hunk-review") {
-    const repo = await exec("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      on: machine,
-    });
-    if (repo.code !== 0) {
-      notify({
-        title: "Hunk",
-        body: "Open Hunk in a Git repository.",
-        level: "warning",
-      });
-      return;
-    }
-  }
-  const args = ["run", "--bg", "--rm", "--json", "--no-parent", "--no-notify"];
-  if (machine) args.push("--on", machine);
-  if (cwd) args.push("--cwd", cwd);
-  if (tool !== "shell") args.push("--", tool);
-  const result = await hc(args);
-  if (result.code !== 0) throw new Error(result.stderr);
-  const terminal = JSON.parse(result.stdout).address;
-  const work = layout()?.children?.find((node) => node.id === "work");
-  const pane = work?.children?.find((node) => node.id === "main")?.content?.pane;
-  const size = tool === "shell" ? 0.8 : 0.9;
-  openOverlay({
-    kind: "dialog",
-    width: size,
-    height: size,
-    modal: true,
-    frame: "none",
-    layout: {
-      id: "popup",
-      type: "column",
-      background: pane?.background,
-      border: pane?.focus ?? pane?.border,
-      radius: pane?.corners?.radii[0] ?? pane?.radius,
-      padding: 4,
-      children: [
-        { id: "tool", type: "block", content: { terminal } },
-        {
-          id: "owner",
-          type: "block",
-          size: { px: 1 },
-          content: { mod: "workspace", props: { terminal } },
-        },
-      ],
-    },
-  });
-}
-
 async function command(action) {
   if (Object.hasOwn(directions, action)) {
     navigate(action);
   } else if (Object.hasOwn(splits, action)) {
-    split(splits[action]);
+    const popup = Popup.active;
+    if (popup) popup.dock(splits[action]);
+    else run("workspace-grid." + action);
+  } else if (action === "grid-toggle") {
+    run("workspace-grid.toggle");
   } else if (action === "spaces" || action === "sessions") {
     openOverlay({
       mod: "workspace-spaces",
@@ -119,18 +51,19 @@ async function command(action) {
   } else if (
     ["shell", "lazygit", "hunk-review", "lazydocker"].includes(action)
   ) {
-    await popup(action);
+    await Popup.open(action);
   }
 }
 
 export default class Workspace extends View {
   init(_, cx) {
-    this.terminal = props()?.terminal;
     if (checking()) return;
-    if (this.terminal) {
-      popups.add(this);
+    const owner = props();
+    if (owner?.terminal) {
+      this.popup = new Popup(owner);
       return;
     }
+
     cx.bind_keys([
       {
         keystroke: "tab",
@@ -153,38 +86,20 @@ export default class Workspace extends View {
     });
   }
 
-  dock(place) {
-    if (!isLive(this.terminal)) {
-      this.pending = place;
-      return;
-    }
-    this.pending = null;
-    run("terminal.keep", { terminal: this.terminal, place });
-  }
-
-  async close() {
-    if (!this.terminal) return;
-    popups.delete(this);
-    if (hasPane(this.terminal)) return;
-    if (isLive(this.terminal))
-      run("terminal.kill", { terminal: this.terminal });
-    else await exec("hc", ["kill", this.terminal]);
+  close() {
+    return this.popup?.close();
   }
 
   render() {
-    if (this.terminal) {
-      if (hasPane(this.terminal)) closeOverlay(props().overlay);
-      else if (this.pending) this.dock(this.pending);
-      return div();
-    }
-    const all = spaces();
-    if (
+    if (this.popup) {
+      this.popup.update();
+    } else if (
       this.starting &&
       machines().some((m) => !m.name && m.layout === "ready")
     ) {
       this.starting = false;
       run("layout.hide", { id: "sidebar" });
-      if (!all.length) run("space.new");
+      if (!spaces().length) run("space.new");
     }
     return div();
   }

@@ -101,6 +101,7 @@
     "alt--": "workspace.split-down",
     "cmd-d": "workspace.split-right",
     "cmd-shift-d": "workspace.split-down",
+    "alt-shift-g": "workspace-grid.toggle",
     "alt-z": "pane.zoom",
     "alt-p": "workspace.shell",
     "alt-g": "workspace.lazygit",
