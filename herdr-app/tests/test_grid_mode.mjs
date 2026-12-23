@@ -360,6 +360,196 @@ test("flattening a nested row accepts a width change without waiting for height"
   await fire();
 });
 
+test("closing a pane balances a fresh snapshot without a debounce or core lookup", async (t) => {
+  const { actions, core, grid, snapshot, tabs, timers, update, views } = setup(
+    t,
+    mixedLayout(2),
+  );
+  views.pop();
+  tabs[0].panes--;
+  snapshot.root = row(block("first", 2), block("upper"));
+  update();
+  await grid.queues.get("tab");
+
+  assert.equal(timers.size, 0);
+  assert.deepEqual(core.requests, []);
+  assert.deepEqual(actions, [resize("first", 1)]);
+});
+
+test("closing a pane looks up a fresh tree in core when the snapshot has the old container", async (t) => {
+  const { actions, core, grid, tabs, timers, update, views } = setup(
+    t,
+    row(block("first", 2), column("old-stack", block("upper"), block("lower"))),
+  );
+  views.pop();
+  tabs[0].panes--;
+  core.root = row(block("first", 2), block("upper", 2));
+  update();
+  await grid.queues.get("tab");
+
+  assert.equal(timers.size, 0);
+  assert.deepEqual(core.requests, ["doc.get"]);
+  assert.deepEqual(actions, [resize("first", 1), resize("upper", 1)]);
+});
+
+test("immediately closing a new split restores its neighbor even with the pre-split snapshot", async (t) => {
+  const { actions, core, grid, split, tabs, update, views } = setup(
+    t,
+    row(block("first"), block("last")),
+  );
+  await split("right");
+  assert.deepEqual(actions[0], resize("last", 2));
+  actions.length = 0;
+  views.push({ tab: "tab", pane: "new", terminal: "term-new" });
+  tabs[0].panes++;
+  update();
+  views.pop();
+  tabs[0].panes--;
+  update();
+  await grid.queues.get("tab");
+
+  assert.deepEqual(core.requests, []);
+  assert.deepEqual(actions, [resize("last", 1)]);
+});
+
+async function closeBothSplits(t, settleFirst) {
+  const { active, actions, core, grid, split, tabs, update, views } = setup(
+    t,
+    row(block("first"), block("last")),
+  );
+  await split("right");
+  const added = { tab: "tab", pane: "right", terminal: "term-right" };
+  views.push(added);
+  Object.assign(active, added);
+  tabs[0].panes++;
+  update();
+  await split("down");
+  views.push({ tab: "tab", pane: "bottom", terminal: "term-bottom" });
+  tabs[0].panes++;
+  update();
+  actions.length = 0;
+  core.root = row(block("first"), block("last"), block("right"));
+  core.version++;
+  views.pop();
+  tabs[0].panes--;
+  update();
+  if (settleFirst) await grid.queues.get("tab");
+
+  core.root = row(block("first"), block("last", 2));
+  core.version++;
+  views.pop();
+  tabs[0].panes--;
+  update();
+  await grid.queues.get("tab");
+  assert.deepEqual(actions, [resize("last", 1)]);
+  assert.deepEqual(
+    core.requests,
+    settleFirst ? ["doc.get", "doc.get"] : ["doc.get"],
+  );
+}
+
+test("closing two rapid splits checks core when the snapshot predates both", (t) =>
+  closeBothSplits(t, false));
+
+test("a second close ignores snapshots older than the last core read", (t) =>
+  closeBothSplits(t, true));
+
+test("resizing the window before a close settles still restores the split row", async (t) => {
+  const { actions, fire, split, tabs, update, views } = setup(
+    t,
+    row(column("stack", block("first"), block("lower")), block("last")),
+  );
+  await split("down");
+  actions.length = 0;
+  views.splice(1, 0, { tab: "tab", pane: "new", terminal: "term-new" });
+  tabs[0].panes++;
+  update();
+  views.splice(1, 1);
+  tabs[0].panes--;
+  update();
+  t.mock.method(globalThis.window, "viewport_size", () => ({
+    width: 801,
+    height: 600,
+  }));
+  update();
+  await fire();
+  assert.deepEqual(actions, [resize("first", 1)]);
+});
+
+test("failure of a superseded close read does not notify the remaining pane", async (t) => {
+  const { actions, grid, tabs, update, views } = setup(t, mixedLayout());
+  herdr.readTextFile = async () => {
+    views.pop();
+    tabs[0].panes--;
+    update();
+    throw new Error("Missing file");
+  };
+  herdr.exec = async () => ({ code: 1, stderr: "Temporary core error" });
+  views.pop();
+  tabs[0].panes--;
+  update();
+  await grid.queues.get("tab");
+  assert.deepEqual(actions, []);
+});
+
+test("a stale pane count skips disk reads and disabling cancels the retry", async (t) => {
+  const { actions, core, fire, grid, tabs, timers, update, views } = setup(
+    t,
+    mixedLayout(2),
+  );
+  const read = t.mock.method(herdr, "readTextFile");
+  tabs[0].panes--;
+  update();
+  await grid.queues.get("tab");
+
+  assert.equal(timers.size, 1);
+  assert.equal(read.mock.callCount(), 0);
+  assert.deepEqual(core.requests, []);
+  assert.deepEqual(actions, []);
+
+  views.pop();
+  await fire();
+  assert.equal(timers.size, 1);
+  assert.equal(read.mock.callCount(), 1);
+  assert.deepEqual(core.requests, ["doc.get"]);
+  assert.deepEqual(actions, []);
+  grid.disable("tab");
+  assert.equal(timers.size, 0);
+});
+
+test("a close read is discarded when the same shape returns after zooming", async (t) => {
+  const { actions, core, fire, grid, snapshot, tabs, timers, update, views } =
+    setup(t, mixedLayout(2));
+  views.pop();
+  tabs[0].panes--;
+  snapshot.root = row(block("first", 2), block("upper"));
+  const read = herdr.readTextFile;
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  herdr.readTextFile = async (path) => {
+    started.resolve();
+    await release.promise;
+    return read(path);
+  };
+
+  update();
+  const close = grid.queues.get("tab");
+  await started.promise;
+  tabs[0].zoomed = true;
+  update();
+  tabs[0].zoomed = false;
+  update();
+  release.resolve();
+  await close;
+
+  assert.deepEqual(actions, []);
+  assert.deepEqual(core.requests, []);
+  assert.equal(timers.size, 1);
+  herdr.readTextFile = read;
+  await fire();
+  assert.deepEqual(actions, [resize("first", 1)]);
+});
+
 test("a stale balance retries while the shape is current and is canceled on shape change or disable", async (t) => {
   const {
     actions,
@@ -440,9 +630,11 @@ test("closing a tab while its balance is loading does not report a stale error",
     program === "sh" && args.length === 2
       ? { code: 0, stdout: docsPath }
       : { code: 1, stderr: "The target tab has closed" };
+  views.push({ tab: "tab", pane: "new", terminal: "term-new" });
   tabs[0].panes++;
   update();
   await fire();
+  assert.equal(tabs.length, 0);
   assert.deepEqual(actions, []);
 });
 

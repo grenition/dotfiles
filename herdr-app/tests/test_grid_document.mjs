@@ -68,7 +68,7 @@ test("start leaves one stack alone and flattens a mixed layout", async (t) => {
 test("readTree reads the remote tab without writing", async (t) => {
   const root = row(left, c);
   expectExchanges(t, [[docGet("remote"), { result: snapshot(1, root) }]]);
-  assert.deepEqual(await readTree("remote/tab"), root);
+  assert.deepEqual(await readTree("remote/tab"), { root, version: 1 });
 });
 
 test("balance lifts a nested split and preserves mod content", async (t) => {

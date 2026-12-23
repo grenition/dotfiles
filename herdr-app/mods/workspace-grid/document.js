@@ -76,16 +76,19 @@ async function loadTab(id) {
 // The mod API exposes leaves only. Core's snapshot also names the column containers.
 export async function readTree(id, path, minVersion = 0) {
   if (path) {
-    const root = await readTextFile(path)
+    const snapshot = await readTextFile(path)
       .then((text) => {
         const doc = JSON.parse(text)?.["herdr-app"];
-        if (doc?.version >= minVersion) return findTab(doc, id)?.root;
+        if (doc?.version >= minVersion) {
+          const root = findTab(doc, id)?.root;
+          if (root) return { root, version: doc.version };
+        }
       })
       .catch(() => null);
-    if (root) return root;
+    if (snapshot) return snapshot;
   }
-  const { tab } = await loadTab(id);
-  return tab.root;
+  const { doc, tab } = await loadTab(id);
+  return { root: tab.root, version: doc.version };
 }
 
 export async function reflow(id, action, expected) {

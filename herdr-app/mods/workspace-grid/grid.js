@@ -63,12 +63,18 @@ export class Grid {
   minVersion = 0;
   path = this.tabs.size ? snapshotPath() : null;
 
-  async tree(id, refresh = false) {
-    if (refresh || id.includes("/")) return readTree(id);
-    this.path ??= snapshotPath();
-    const single = singlePane(id);
-    if (single) return single;
-    return readTree(id, await this.path, this.minVersion);
+  async tree(id, refresh = false, view) {
+    const local = !id.includes("/");
+    let path;
+    if (local && !refresh) {
+      this.path ??= snapshotPath();
+      const single = singlePane(view ?? tabPanes(id));
+      if (single) return single;
+      path = await this.path;
+    }
+    const { root, version } = await readTree(id, path, this.minVersion);
+    if (local && version > this.minVersion) this.minVersion = version;
+    return root;
   }
 
   // A reflow keeps the pane IDs. Wait for the view to adopt it before a native split.
@@ -221,8 +227,7 @@ export class Grid {
       const current = focused();
       const source =
         followFocus && current?.tab === tab && current.pane ? current : origin;
-      splitPane(source, root, direction);
-      state.pending = { root, pane: localId(source.pane), direction };
+      state.pending = splitPane(source, root, direction);
     });
   }
 
@@ -247,39 +252,78 @@ export class Grid {
         state.onFrame();
         state.onFrame = null;
       }
-      const shape = `${width}x${height}/${tab.panes}/${tab.zoomed}`;
-      if (state.shape === shape) continue;
+      const { panes: count, zoomed } = tab;
       const previous = state.shape;
-      state.shape = shape;
+      if (
+        previous &&
+        previous.width === width &&
+        previous.height === height &&
+        previous.count === count &&
+        previous.zoomed === zoomed
+      )
+        continue;
+      state.shape = { width, height, count, zoomed };
       state.timer?.cancel();
-      if (tab.panes < 2) state.pending = null;
-      if (previous === undefined || tab.zoomed || tab.panes < 2) continue;
-      this.scheduleBalance(id, state, cx);
+      if (count < 2) state.pending = null;
+      if (!previous || count < 2) continue;
+      const closing = count < previous.count && !id.includes("/");
+      if (closing && state.pending) state.pending.closed = true;
+      if (!zoomed) this.scheduleBalance(id, state, cx, closing);
     }
   }
 
-  scheduleBalance(id, state, cx) {
+  scheduleBalance(id, state, cx, closing) {
     const { shape } = state;
     const isCurrent = () =>
       this.tabs.get(id) === state && state.shape === shape;
     let attempt = 0;
+    let refreshOnMismatch = closing;
+    const retry = (cx) => {
+      if (isCurrent() && attempt++ < MAX_RETRIES)
+        state.timer = cx.timer.after(25, resize);
+    };
     const resize = (cx) => {
+      if (!isCurrent()) return;
       state.timer = null;
       return this.enqueue(id, async () => {
         if (!isCurrent()) return;
-        const root = await this.tree(id, attempt === MAX_RETRIES);
+        const before = tabPanes(id);
+        if (before.length !== shape.count) return retry(cx);
+        const pending = state.pending;
+        // After several quick splits and closes, even a snapshot with matching IDs can be stale.
+        const refresh =
+          attempt === MAX_RETRIES ||
+          (pending?.closed && !matches(id, pending.root, before));
+        let root = await this.tree(id, refresh, before).catch((error) => {
+          if (isCurrent()) throw error;
+        });
         if (!isCurrent()) return;
 
-        if (matches(id, root)) {
-          state.pending = null;
-          if (tiled(root)) return balance(id, root);
-          const result = await this.reflow(id, cx, root, "balance");
-          if (result !== "stale") return;
+        let view = tabPanes(id);
+        if (view.length !== shape.count) return retry(cx);
+        if (!matches(id, root, view)) {
+          if (!refreshOnMismatch || refresh) return retry(cx);
+          refreshOnMismatch = false;
+          root = await this.tree(id, true).catch(() => null);
+          if (!isCurrent()) return;
+          view = tabPanes(id);
+          if (!root || view.length !== shape.count || !matches(id, root, view))
+            return retry(cx);
         }
-        if (isCurrent() && attempt++ < MAX_RETRIES)
-          state.timer = cx.timer.after(25, resize);
+        state.pending = null;
+        if (tiled(root)) {
+          // A split closed before its snapshot landed can leave the same IDs but double weight.
+          const restore =
+            pending?.closed && matches(id, pending.root, view)
+              ? pending.double
+              : null;
+          return balance(id, root, { restore });
+        }
+        const result = await this.reflow(id, cx, root, "balance");
+        if (result === "stale") retry(cx);
       });
     };
-    state.timer = cx.timer.after(35, resize);
+    if (closing) cx.spawn(resize);
+    else state.timer = cx.timer.after(35, resize);
   }
 }

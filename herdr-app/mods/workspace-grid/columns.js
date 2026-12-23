@@ -14,8 +14,7 @@ function block({ pane, terminal }) {
 }
 
 // A new tab can be split before its first snapshot exists.
-export function singlePane(tab) {
-  const view = tabPanes(tab);
+export function singlePane(view) {
   if (view.length === 1) return { type: "row", children: [block(view[0])] };
 }
 
@@ -68,14 +67,14 @@ export function matches(tab, root, view = tabPanes(tab)) {
   );
 }
 
-export function balance(tab, root, target) {
+export function balance(tab, root, { double, restore } = {}) {
   const base = prefix(tab);
   for (const col of root.children) {
     for (const node of [col, ...(col.children ?? [])]) {
       if (!node.id) continue;
       const current = node.size ? node.size.weight : 1;
-      const weight = node.id === target ? 2 : 1;
-      if (current !== weight)
+      const weight = node.id === double ? 2 : 1;
+      if (current !== weight || node.id === restore)
         run("layout.resize", { id: base + node.id, weight });
     }
   }
@@ -139,7 +138,8 @@ export function split({ tab, pane, cwd }, root, direction) {
 
   // Herdr halves the target weight when inserting into an existing row or column.
   const target = right ? root.children.at(-1).id : localId(pane);
-  balance(tab, root, right || !isBlock(stack) ? target : null);
+  const double = right || !isBlock(stack) ? target : null;
+  balance(tab, root, { double });
 
   const id = base + target;
   const current = focused();
@@ -151,4 +151,5 @@ export function split({ tab, pane, cwd }, root, direction) {
   }
   if (current?.pane && current.pane !== pane)
     run("pane.focus", { pane: current.pane });
+  return { root, pane: localId(pane), direction, double };
 }
