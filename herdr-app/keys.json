@@ -69,7 +69,13 @@
     "alt-backspace": "send:\u0017",
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
-    "cmd-backspace": "send:\u0015"
+    "cmd-backspace": "send:\u0015",
+    "shift-pageup": {"command": "terminal.scroll", "args": {"pages": -1}},
+    "shift-pagedown": {"command": "terminal.scroll", "args": {"pages": 1}},
+    "alt-up": {"command": "terminal.scroll", "args": {"lines": -3}},
+    "alt-down": {"command": "terminal.scroll", "args": {"lines": 3}},
+    "cmd-alt-up": {"command": "terminal.scroll", "args": {"to": "top"}},
+    "cmd-alt-down": {"command": "terminal.scroll", "args": {"to": "bottom"}}
   },
   "layout:workspace": {
     "cmd-p": "workspace.sessions",
