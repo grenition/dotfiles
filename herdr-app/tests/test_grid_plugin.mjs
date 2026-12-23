@@ -24,7 +24,7 @@ function setup() {
   const state = new Map();
   const actions = [];
   const focused = { tab: "tab", pane: "pane", terminal: "main" };
-  const panes = [focused];
+  const panes = [{ ...focused, focused: true }];
   const terminals = [{ address: "main", cols: 40, rows: 20 }];
 
   function dispatch(action) {
@@ -110,6 +110,28 @@ test("workspace keys toggle grid and split panes in both directions", async () =
   await press("cmd-shift-d");
   assert.deepEqual(actions.splice(0), [
     ["pane.split", { pane: "pane", direction: "down" }],
+  ]);
+});
+
+test("page keys scroll history or reach the focused alternate screen", async () => {
+  const { actions, panes, press } = setup();
+  const [focusedPane] = panes;
+  focusedPane.scroll = { total: 60, offset: 40, len: 20, from_bottom: 0 };
+  panes.unshift({ pane: "other", terminal: "other", scroll: focusedPane.scroll });
+
+  await press("pageup");
+  await press("pagedown");
+  assert.deepEqual(actions.splice(0), [
+    ["terminal.scroll", { pages: -1 }],
+    ["terminal.scroll", { pages: 1 }],
+  ]);
+
+  focusedPane.scroll = null;
+  await press("pageup");
+  await press("pagedown");
+  assert.deepEqual(actions, [
+    ["terminal.send_key", { keys: "pageup" }],
+    ["terminal.send_key", { keys: "pagedown" }],
   ]);
 });
 

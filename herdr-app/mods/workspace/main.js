@@ -6,6 +6,7 @@ import {
   nextCommand,
   notify,
   openOverlay,
+  panes,
   props,
   run,
   setShared,
@@ -31,9 +32,21 @@ function navigate(direction) {
   }
 }
 
+function page(keys) {
+  const { pane, terminal } = focused() ?? {};
+  if (!terminal) return;
+  if (panes().find((p) => p.pane === pane)?.scroll) {
+    run("terminal.scroll", { pages: keys === "pageup" ? -1 : 1 });
+  } else {
+    run("terminal.send_key", { keys });
+  }
+}
+
 async function command(action) {
   if (Object.hasOwn(directions, action)) {
     navigate(action);
+  } else if (action === "pageup" || action === "pagedown") {
+    page(action);
   } else if (Object.hasOwn(splits, action)) {
     const popup = Popup.active;
     if (popup) popup.dock(splits[action]);
