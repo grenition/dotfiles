@@ -113,26 +113,37 @@ test("workspace keys toggle grid and split panes in both directions", async () =
   ]);
 });
 
-test("page keys scroll history or reach the focused alternate screen", async () => {
+test("scroll keys scroll history or reach the focused alternate screen", async () => {
   const { actions, panes, press } = setup();
   const [focusedPane] = panes;
   focusedPane.scroll = { total: 60, offset: 40, len: 20, from_bottom: 0 };
   panes.unshift({ pane: "other", terminal: "other", scroll: focusedPane.scroll });
+  const keys = [
+    "pageup",
+    "pagedown",
+    "home",
+    "end",
+    "alt-up",
+    "alt-down",
+    "alt-shift-up",
+    "alt-shift-down",
+  ];
 
-  await press("pageup");
-  await press("pagedown");
+  for (const key of keys) await press(key);
   assert.deepEqual(actions.splice(0), [
     ["terminal.scroll", { pages: -1 }],
     ["terminal.scroll", { pages: 1 }],
+    ["terminal.scroll", { to: "top" }],
+    ["terminal.scroll", { to: "bottom" }],
+    ["terminal.scroll", { lines: -1 }],
+    ["terminal.scroll", { lines: 1 }],
+    ["terminal.scroll", { lines: -10 }],
+    ["terminal.scroll", { lines: 10 }],
   ]);
 
   focusedPane.scroll = null;
-  await press("pageup");
-  await press("pagedown");
-  assert.deepEqual(actions, [
-    ["terminal.send_key", { keys: "pageup" }],
-    ["terminal.send_key", { keys: "pagedown" }],
-  ]);
+  for (const key of keys) await press(key);
+  assert.deepEqual(actions, keys.map((key) => ["terminal.send_key", { keys: key }]));
 });
 
 test("a popup waits for its terminal before docking with grid enabled", async (t) => {

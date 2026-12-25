@@ -32,21 +32,32 @@ function navigate(direction) {
   }
 }
 
-function page(keys) {
+const scrolls = {
+  pageup: { args: { pages: -1 }, key: "pageup" },
+  pagedown: { args: { pages: 1 }, key: "pagedown" },
+  home: { args: { to: "top" }, key: "home" },
+  end: { args: { to: "bottom" }, key: "end" },
+  "scroll-up": { args: { lines: -1 }, key: "alt-up" },
+  "scroll-down": { args: { lines: 1 }, key: "alt-down" },
+  "scroll-up-10": { args: { lines: -10 }, key: "alt-shift-up" },
+  "scroll-down-10": { args: { lines: 10 }, key: "alt-shift-down" },
+};
+
+function scroll(action) {
   const { pane, terminal } = focused() ?? {};
   if (!terminal) return;
   if (panes().find((p) => p.pane === pane)?.scroll) {
-    run("terminal.scroll", { pages: keys === "pageup" ? -1 : 1 });
+    run("terminal.scroll", scrolls[action].args);
   } else {
-    run("terminal.send_key", { keys });
+    run("terminal.send_key", { keys: scrolls[action].key });
   }
 }
 
 async function command(action) {
   if (Object.hasOwn(directions, action)) {
     navigate(action);
-  } else if (action === "pageup" || action === "pagedown") {
-    page(action);
+  } else if (Object.hasOwn(scrolls, action)) {
+    scroll(action);
   } else if (Object.hasOwn(splits, action)) {
     const popup = Popup.active;
     if (popup) popup.dock(splits[action]);

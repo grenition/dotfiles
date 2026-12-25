@@ -74,6 +74,12 @@
   "layout:workspace": {
     "pageup": "workspace.pageup",
     "pagedown": "workspace.pagedown",
+    "home": "workspace.home",
+    "end": "workspace.end",
+    "alt-up": "workspace.scroll-up",
+    "alt-down": "workspace.scroll-down",
+    "alt-shift-up": "workspace.scroll-up-10",
+    "alt-shift-down": "workspace.scroll-down-10",
     "cmd-p": "workspace.sessions",
     "ctrl-shift-s": "workspace.spaces",
     "alt-s": "workspace.spaces",
