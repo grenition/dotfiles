@@ -60,7 +60,6 @@ function setup() {
   });
   const context = (mod) => {
     const cx = {
-      bind_keys() {},
       spawn(fn) {
         const command = scope.getStore();
         const task = scope.run(mod, fn, cx);
@@ -95,20 +94,32 @@ function setup() {
   return { actions, state, panes, terminals, press, mountPopup };
 }
 
-test("all picker shortcuts use the compact dialog", async () => {
+test("prefix Shift+C asks for a name before creating a space", async () => {
   const { actions, press } = setup();
+  await press("alt-space shift-c");
+  assert.equal(actions.length, 1);
+  const [[action, dialog]] = actions;
+  assert.equal(action, "openOverlay");
+  assert.equal(dialog.mod, "prompt");
+  assert.equal(dialog.props.command.name, "space.new");
+});
+
+test("space shortcuts open the compact dialog and Cmd+P uses the built-in picker", async () => {
+  const { actions, press } = setup();
+  const keys = config("keys.json");
+  const workspace = keys["layout:workspace"];
+  assert.equal(workspace["alt-a"], "mod.open:workspace-spaces");
+  assert.equal(workspace["alt-shift-s"], undefined);
+  assert.equal(workspace["cmd-p"], undefined);
+  assert.equal(keys.global["cmd-p"], "mod.open:picker");
   const { overlay } = config("mods/workspace-spaces/mod.json");
   assert.equal(overlay.width, 540);
   assert.equal(overlay.height, undefined);
-  for (const [key, scope] of [
-    ["alt-s", "spaces"],
-    ["alt-shift-s", "sessions"],
-    ["cmd-p", "sessions"],
-  ]) {
+  for (const key of ["alt-s", "ctrl-shift-s"]) {
     await press(key);
     assert.deepEqual(actions.shift(), [
       "openOverlay",
-      { mod: "workspace-spaces", props: { scope }, ...overlay },
+      { mod: "workspace-spaces", props: { scope: "spaces" }, ...overlay },
     ]);
   }
 });

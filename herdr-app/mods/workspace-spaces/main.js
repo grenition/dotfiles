@@ -5,16 +5,27 @@ import {
   closeOverlay,
   home,
   layout,
-  panes,
   props,
   run,
+  shared,
   spaces,
   terminals,
   theme,
 } from "herdr";
 
-const titles = { spaces: "Spaces", sessions: "Sessions", agents: "Agents" };
+const titles = { spaces: "Spaces", agents: "Agents" };
 const shortcuts = [..."1234567890"];
+const spaceMarks = {
+  ansi6: "#22a99a",
+  ansi3: "#e3814f",
+  ansi4: "#5b8def",
+  ansi5: "#8b7cf6",
+  ansi2: "#3fae6a",
+  ansi1: "#d9649a",
+};
+const palette = Object.keys(spaceMarks);
+const leadingEmoji =
+  /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)/u;
 const statuses = {
   pinned: "Pinned",
   blocked: "Needs you",
@@ -94,37 +105,73 @@ function agentRows(order) {
   return families.flatMap(({ family }) => family);
 }
 
-function rows(scope, order) {
-  if (scope === "agents") return agentRows(order);
-  const short = (path) => path?.replace(home(), "~");
-  if (scope === "spaces")
-    return spaces().map((s) => ({
-      id: s.id,
-      active: s.active,
-      title: s.name,
-      detail: s.machine || short(s.folder),
-    }));
-  const all = panes();
-  return spaces().flatMap((s) =>
-    s.tabs.flatMap((tab) =>
-      all
-        .filter((p) => p.tab === tab.id && p.terminal)
-        .map((p, i) => ({
-          id: p.pane,
-          active: s.active && tab.active && p.focused,
-          title:
-            p.name ||
-            (tab.named && tab.name) ||
-            p.program?.name ||
-            p.title ||
-            "Shell",
-          detail:
-            [s.name, tab.panes > 1 && `${tab.index}.${i + 1}`, short(p.cwd)]
-              .filter((path) => path && path !== "~")
-              .join("  ") || "~",
-        })),
-    ),
+function spaceRows() {
+  const all = spaces();
+  const colors = shared("space.colors") ?? {};
+  const uses = Object.fromEntries(
+    palette.map((c) => [c, all.filter((s) => colors[s.id] === c).length]),
   );
+  const root = home();
+  return all.map(({ id, active, name, folder, machine, branch }) => {
+    let color = colors[id];
+    if (!color && name !== "~") {
+      color = palette.reduce((best, c) => (uses[c] < uses[best] ? c : best));
+      uses[color]++;
+    }
+    const emoji = leadingEmoji.exec(name)?.[0];
+    const label = emoji ? name.slice(emoji.length).trim() : name;
+    const showBranch =
+      branch &&
+      branch !== "main" &&
+      branch !== "master" &&
+      branch.toLowerCase() !== label.toLowerCase();
+    return {
+      id,
+      active,
+      title: name,
+      avatar: emoji ?? [...name][0]?.toUpperCase() ?? "?",
+      color: color ?? "ansi6",
+      folder: folder?.replace(root, "~"),
+      detail: [machine, showBranch && branch].filter(Boolean).join(" · "),
+    };
+  });
+}
+
+function spaceContent(row, t) {
+  const color = row.color;
+  const fill = color.startsWith("#") ? color : (spaceMarks[color] ?? t[color]);
+  return h_flex()
+    .flex_1()
+    .min_w(0)
+    .gap(9)
+    .items_center()
+    .text_size(13)
+    .child(
+      h_flex()
+        .size(18)
+        .flex_none()
+        .rounded(5)
+        .bg(fill)
+        .items_center()
+        .justify_center()
+        .text_size(10.5)
+        .font_bold()
+        .text_color("#ffffff")
+        .child(row.avatar),
+    )
+    .child(div().flex_initial().min_w(48).truncate().child(row.title))
+    .when(!!row.detail, (el) =>
+      el.child(
+        div()
+          .flex_auto()
+          .min_w(48)
+          .truncate()
+          .text_right()
+          .text_size(11.5)
+          .text_color(t.dim)
+          .child(row.detail),
+      ),
+    );
 }
 
 function matches(text, query) {
@@ -272,21 +319,21 @@ export default class Picker extends View {
 
   list() {
     const query = this.input.value().trim().toLowerCase();
-    const list = rows(this.scope, this.order);
+    const isAgents = this.scope === "agents";
+    const list = isAgents ? agentRows(this.order) : spaceRows();
     if (!query) return list;
     return list
       .filter((row) => {
-        const fields =
-          this.scope === "agents"
-            ? [
-                row.title,
-                row.space,
-                row.program?.name,
-                row.id,
-                row.status,
-                statuses[row.status],
-              ]
-            : [row.title, row.detail];
+        const fields = isAgents
+          ? [
+              row.title,
+              row.space,
+              row.program?.name,
+              row.id,
+              row.status,
+              statuses[row.status],
+            ]
+          : [row.title, row.detail, row.folder];
         return matches(fields.join(" ").toLowerCase(), query);
       })
       .map((row) =>
@@ -299,7 +346,6 @@ export default class Picker extends View {
     closeOverlay(props().overlay);
     if (this.scope === "agents")
       run(row.pane ? "pane.focus" : "terminal.peek", { terminal: row.id });
-    else if (this.scope === "sessions") run("pane.focus", { pane: row.id });
     else run("space.select", { id: row.id });
   }
 
@@ -317,7 +363,7 @@ export default class Picker extends View {
     );
     this.selected = list[index];
     if (list.length) this.scroll.scroll_to_item(index);
-    const height = isAgents ? 30 : 36;
+    const height = 30;
     const groups = isAgents
       ? Map.groupBy(list, (row) => row.section)
       : new Map();
@@ -327,47 +373,30 @@ export default class Picker extends View {
         .h(height)
         .flex_none()
         .items_center()
-        .px(isAgents ? 8 : 10)
+        .px(8)
         .gap(8)
-        .rounded(isAgents ? 8 : 6)
+        .rounded(8)
         .cursor_pointer()
-        .when(index === i, (el) => el.bg(isAgents ? t.selected : t.selection))
-        .hover((el) => el.bg(t.hover))
+        .when(index === i, (el) => el.bg(t.selected))
+        .when(index !== i, (el) => el.hover((s) => s.bg(t.hover)))
         .on_click(() => this.select(row))
         .child(
           div()
-            .w(isAgents ? 14 : 20)
-            .when(isAgents, (el) => el.flex_none().text_size(11))
+            .w(14)
+            .flex_none()
+            .text_size(11)
             .text_color(row.active ? t.accent : t.dim)
             .child(shortcuts[i] ?? ""),
-        );
-      if (isAgents) {
-        item.child(agentContent(row, t));
-        const group = groups.get(row.section);
-        if (row !== group[0]) return item;
-        const count = group.filter((agent) => !agent.depth).length;
-        // Keep one scroll target per shortcut, even at the section boundary.
-        return v_flex()
-          .flex_none()
-          .child(agentHeader(row.section, count, t))
-          .child(item);
-      }
-      return item
-        .child(
-          div()
-            .flex_1()
-            .truncate()
-            .when(row.active, (el) => el.font_semibold())
-            .child(row.title),
         )
-        .child(
-          div()
-            .max_w(300)
-            .truncate()
-            .text_size(12)
-            .text_color(t.muted)
-            .child(row.detail || ""),
-        );
+        .child(isAgents ? agentContent(row, t) : spaceContent(row, t));
+      const group = groups.get(row.section);
+      if (row !== group?.[0]) return item;
+      const count = group.filter((agent) => !agent.depth).length;
+      // Keep one scroll target per shortcut, even at the section boundary.
+      return v_flex()
+        .flex_none()
+        .child(agentHeader(row.section, count, t))
+        .child(item);
     });
     const visible = Math.min(shortcuts.length, Math.max(1, items.length));
     return v_flex()
@@ -375,16 +404,6 @@ export default class Picker extends View {
       .track_focus(this.handle)
       .w_full()
       .min_h(0)
-      .when(!isAgents, (el) =>
-        el
-          .key_context("WorkspacePicker")
-          .on_action("workspace_switch_picker", (_, cx) => {
-            this.scope = this.scope === "spaces" ? "sessions" : "spaces";
-            this.selected = undefined;
-            cx.stop_propagation();
-            cx.notify();
-          }),
-      )
       .p(14)
       .gap(10)
       .bg(t.popover)
@@ -435,8 +454,7 @@ export default class Picker extends View {
               .child(
                 this.searching
                   ? "Ctrl+J/K move    Esc normal"
-                  : "j/k move    / search    " +
-                      (isAgents ? "Enter open" : "Tab switch"),
+                  : "j/k move    / search    Enter open",
               ),
           ),
       )

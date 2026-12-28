@@ -64,7 +64,14 @@ async function command(action) {
     else run("workspace-grid." + action);
   } else if (action === "grid-toggle") {
     run("workspace-grid.toggle");
-  } else if (action === "spaces" || action === "sessions") {
+  } else if (action === "new-space") {
+    openOverlay({
+      mod: "prompt",
+      kind: "dialog",
+      width: 380,
+      props: { title: "New space", command: { name: "space.new" } },
+    });
+  } else if (action === "spaces") {
     openOverlay({
       mod: "workspace-spaces",
       props: { scope: action },
@@ -88,13 +95,6 @@ export default class Workspace extends View {
       return;
     }
 
-    cx.bind_keys([
-      {
-        keystroke: "tab",
-        action: "workspace_switch_picker",
-        context: "WorkspacePicker",
-      },
-    ]);
     if (shared("workspace.panels")?.length !== 0)
       setShared("workspace.panels", []);
     this.starting = true;

@@ -110,22 +110,52 @@ test("agent filtering and shortcuts still target agents across section headings"
   assert.deepEqual(ids(picker), ["t3"]);
 });
 
-test("Shift+H/J/K/L jump ten rows in every picker, clamp at edges and allow typing", () => {
+test("spaces keep their identity when filtering by branch, folder or machine", () => {
+  const calls = [];
+  Object.assign(herdr, {
+    spaces: () => [
+      { id: "a", name: "app", branch: "main", active: true },
+      { id: "b", name: "👩‍💻 API", branch: "fix-42", folder: "/home/me/src" },
+      { id: "c", name: "tools", branch: "tools", machine: "server" },
+    ],
+    shared: (key) => key === "space.colors" && { b: "#123456" },
+    home: () => "/home/me",
+    theme: () => ({}),
+    layout: () => null,
+    closeOverlay() {},
+    run: (...args) => calls.push(args),
+  });
+  const picker = open("spaces");
+  assert.equal(picker.selected.id, "a");
+  assert.deepEqual(ids(picker), ["a", "b", "c"]);
+  picker.input.value = () => "server";
+  assert.deepEqual(ids(picker), ["c"]);
+  picker.input.value = () => "~/src";
+  assert.deepEqual(ids(picker), ["b"]);
+  picker.input.value = () => "fix-42";
+  assert.deepEqual(ids(picker), ["b"]);
+  const cx = { notify() {}, stop_propagation() {} };
+  picker.render().keyDown({ keystroke: "enter" }, cx);
+  assert.deepEqual(calls, [["space.select", { id: "b" }]]);
+});
+
+test("Shift+H/J/K/L jump ten rows in both pickers, clamp at edges and allow typing", () => {
   const entries = Array.from({ length: 15 }, (_, i) => ({
     id: String(i),
+    name: String(i),
     address: String(i),
     state: "live",
-    tabs: [{ id: String(i) }],
   }));
   Object.assign(herdr, {
     agents: () => entries,
     terminals: () => entries,
     spaces: () => entries,
-    panes: () => entries.map(({ id }) => ({ tab: id, pane: id, terminal: id })),
+    shared: () => undefined,
+    home: () => "/home/me",
     theme: () => ({}),
     layout: () => null,
   });
-  for (const scope of ["agents", "spaces", "sessions"]) {
+  for (const scope of ["agents", "spaces"]) {
     const picker = open(scope);
     for (const [keystroke, expected] of [
       ["shift-j", "10"],
@@ -150,13 +180,11 @@ test("moving through compact pickers does not launch a terminal reader", () => {
     agents: () => terminals,
     terminals: () => terminals,
     spaces: () => [
-      { id: "s1", tabs: [{ id: "t" }] },
-      { id: "s2", tabs: [] },
+      { id: "s1", name: "one" },
+      { id: "s2", name: "two" },
     ],
-    panes: () => [
-      { tab: "t", pane: "p1", terminal: "a" },
-      { tab: "t", pane: "p2", terminal: "b" },
-    ],
+    shared: () => undefined,
+    home: () => "/home/me",
     theme: () => ({}),
     layout: () => null,
     exec: () => assert.fail("unexpected process"),
@@ -165,14 +193,13 @@ test("moving through compact pickers does not launch a terminal reader", () => {
   const cx = { notify() {}, stop_propagation() {} };
   for (const [scope, second] of [
     ["spaces", "s2"],
-    ["sessions", "p2"],
     ["agents", "b"],
   ]) {
     const picker = open(scope);
     const view = picker.render(cx);
     assert.equal(view.kind, "column");
     assert.equal(view.nodes.at(-1).style.id, "list");
-    assert.equal(view.nodes.at(-1).style.h, scope === "agents" ? 90 : 72);
+    assert.equal(view.nodes.at(-1).style.h, scope === "agents" ? 90 : 60);
     view.keyDown({ keystroke: "j" }, cx);
     picker.render(cx);
     assert.equal(picker.selected.id, second);
