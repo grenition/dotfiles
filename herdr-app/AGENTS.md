@@ -23,8 +23,9 @@ All paths below are relative to `herdr-app/`.
 
 * `settings.json` defines application-wide settings. `keys.json` maps keyboard shortcuts to commands and contexts.
 * `layouts/workspace.json` defines the sidebar, header, tabs, and workspace. The `controller` and `grid` blocks intentionally have a width of `0`: they handle commands without a visible interface.
-* `mods/workspace/main.js` handles navigation, scrolling, and focus history. `popup.js` opens temporary terminals and pins them to the layout.
-* `mods/workspace-spaces/` groups the **Agents**, **Spaces**, and **Sessions** windows. Keep **Spaces** compact, with no preview. Sort agents by when the user switched to them, not by background status changes.
+* `mods/workspace/main.js` handles navigation and scrolling. `popup.js` opens temporary terminals and pins them to the layout.
+* `mods/workspace-spaces/` groups the **Agents**, **Spaces**, and **Sessions** windows. Keep **Spaces** compact, with no preview. In all three windows, `Shift+H/K` moves up ten rows and `Shift+J/L` moves down ten rows outside the search field.
+  When **Agents** opens, select the current agent or the first row. Use the sidebar’s **Pinned**, **Needs you**, **Done**, **Working**, and **Idle** sections. Hide empty sections and show the most recent status changes first within each section. Keep families together and update indicators without regrouping while the window is open.
 * `mods/workspace-tabs/` renders the tabs and grid indicator. `mods/workspace-grid/` handles pane splitting and alignment. The grid is enabled by default and can be disabled per tab.
 * `tests/herdr.js` mocks the Herdr and GPUI APIs for Node.js tests. The tests in `tests/test_*.mjs` cover mods and layout logic.
 

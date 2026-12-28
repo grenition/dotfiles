@@ -26,6 +26,7 @@ const hooks = registerHooks({
             on_key_down(fn) { this.keyDown = fn; return this; },
             on_action(name, fn) { this[name] = fn; return this; },
           }, { get: (el, key, self) => el[key] ?? ((value) => { el.style[key] = value; return self; }) });
+          export const svg = div, image = div;
           export const h_flex = () => div("row"), v_flex = () => div("column"), Input = { new: div };
           export const InputState = { new: () => ({ value: () => "", on() {} }) };
           export const ScrollHandle = { new: () => ({ scroll_to_item() {} }) };`,

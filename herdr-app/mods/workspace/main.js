@@ -127,20 +127,6 @@ export default class Workspace extends View {
       run("layout.hide", { id: "sidebar" });
       if (!spaces().length) run("space.new");
     }
-
-    const terminal = focused()?.terminal;
-    const recent = shared("workspace.recentTerminals") ?? [];
-    if (terminal && recent[0] !== terminal) {
-      const live = new Set(
-        terminals()
-          .filter((t) => t.state === "live")
-          .map((t) => t.address),
-      );
-      setShared("workspace.recentTerminals", [
-        terminal,
-        ...recent.filter((id) => id !== terminal && live.has(id)),
-      ]);
-    }
     return div();
   }
 }

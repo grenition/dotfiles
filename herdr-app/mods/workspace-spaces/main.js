@@ -1,4 +1,4 @@
-import { View, div } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import {
   agents,
@@ -8,7 +8,6 @@ import {
   panes,
   props,
   run,
-  shared,
   spaces,
   terminals,
   theme,
@@ -16,6 +15,22 @@ import {
 
 const titles = { spaces: "Spaces", sessions: "Sessions", agents: "Agents" };
 const shortcuts = [..."1234567890"];
+const statuses = {
+  pinned: "Pinned",
+  blocked: "Needs you",
+  done: "Done",
+  working: "Working",
+  idle: "Idle",
+};
+const sections = Object.keys(statuses);
+
+function familySection(agent, family) {
+  if (agent.pinned) return "pinned";
+  if (family.some((row) => row.status === "blocked")) return "blocked";
+  if (agent.status === "done") return "done";
+  if (family.some((row) => row.status === "working")) return "working";
+  return "idle";
+}
 
 function agentRows(order) {
   const listed = new Map(agents().map((a) => [a.address, a]));
@@ -24,41 +39,59 @@ function agentRows(order) {
       .filter((t) => t.state === "live")
       .map((t) => [t.address, t]),
   );
-  const rank = (t) => order.get(t.address) ?? order.size;
-  const byRecent = (a, b) => rank(a) - rank(b);
   const children = Map.groupBy(live.values(), (t) => t.parent);
-  const rows = [];
-  function add(t, depth, parent) {
+  const families = [];
+  function add(family, t, depth, parent) {
     const agent = listed.get(t.address);
-    const program = t.program?.name;
+    const program = agent?.program ?? t.program;
     const title =
       agent?.pane_name ||
       t.name ||
-      agent?.title ||
+      agent?.title?.replace(/^(?:[◐◓◑◒⠁-⣿]\s*|\[ [!.] \] )/u, "") ||
       t.template ||
-      program ||
+      program?.name ||
       t.address;
-    rows.push({
+    family.push({
       id: t.address,
       pane: agent?.pane,
       active: agent?.focused,
       title,
       depth,
       parent,
-      detail: [agent?.space_name, program !== title && program, t.address]
-        .filter(Boolean)
-        .join("  "),
-      status: agent?.status || t.status,
+      space: agent?.space_name,
+      program,
+      status: agent?.status ?? (t.status === "error" ? "blocked" : t.status),
+      since: agent?.since,
     });
-    for (const child of children.get(t.address)?.sort(byRecent) ?? [])
-      add(child, depth + 1, title);
+    for (const child of children.get(t.address) ?? []) {
+      if (!listed.get(child.address)?.pinned)
+        add(family, child, depth + 1, title);
+    }
   }
-  for (const agent of [...listed.values()].sort(byRecent)) {
+  for (const agent of listed.values()) {
     let parent = live.get(agent.address)?.parent;
     while (parent && !listed.has(parent)) parent = live.get(parent)?.parent;
-    if (!parent) add(live.get(agent.address) ?? agent, 0);
+    if (parent && !agent.pinned) continue;
+    const family = [];
+    add(family, live.get(agent.address) ?? agent, 0);
+    if (!order.has(agent.address)) {
+      order.set(agent.address, {
+        section: familySection(agent, family),
+        since: agent.since ?? 0,
+        seq: agent.seq ?? 0,
+      });
+    }
+    const position = order.get(agent.address);
+    for (const row of family) row.section = position.section;
+    families.push({ ...position, family });
   }
-  return rows;
+  families.sort(
+    (a, b) =>
+      sections.indexOf(a.section) - sections.indexOf(b.section) ||
+      b.since - a.since ||
+      b.seq - a.seq,
+  );
+  return families.flatMap(({ family }) => family);
 }
 
 function rows(scope, order) {
@@ -103,25 +136,128 @@ function matches(text, query) {
   return true;
 }
 
+function duration(since) {
+  const minutes = Math.floor((Date.now() - since) / 60000);
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+function agentStatus(status, t) {
+  if (status === "working")
+    return svg("mods/workspace-chrome/spinner.svg")
+      .size(12)
+      .text_color(t.working)
+      .spin(900);
+  if (status === "blocked")
+    return h_flex()
+      .size(14)
+      .rounded(4)
+      .items_center()
+      .justify_center()
+      .bg(t.blocked + "26")
+      .text_color(t.blocked)
+      .text_size(11)
+      .font_bold()
+      .child("!");
+  const dot = div().size(7).rounded(4);
+  return status === "idle"
+    ? dot.border(1.5).border_color(t.idle)
+    : dot.bg(t[status] ?? t.dim);
+}
+
+function agentContent(row, t) {
+  const { program, space, title, status, since } = row;
+  const ink = status === "idle" && !row.active ? t.muted : t.foreground;
+  const detail = space && space !== title;
+  return h_flex()
+    .flex_1()
+    .min_w(0)
+    .pl(row.depth * 16)
+    .items_center()
+    .gap(9)
+    .text_size(13)
+    .when(!!program?.icon, (el) =>
+      el.child(
+        program.tint
+          ? svg(program.icon).size(16).flex_none().text_color(t.foreground)
+          : image(program.icon).size(16).flex_none(),
+      ),
+    )
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(5)
+        .items_center()
+        .child(
+          div()
+            .min_w(0)
+            .when(!!detail, (el) => el.max_w(170))
+            .truncate()
+            .text_color(ink)
+            .when(row.active, (el) => el.font_semibold())
+            .child(space || title),
+        )
+        .when(!!detail, (el) =>
+          el.child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_color(t.dim)
+              .child(`· ${title}`),
+          ),
+        ),
+    )
+    .when(since != null, (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .text_size(11)
+          .text_color(t.dim)
+          .child(duration(since)),
+      ),
+    )
+    .when(!!status, (el) =>
+      el.child(
+        h_flex()
+          .w(14)
+          .flex_none()
+          .justify_center()
+          .child(agentStatus(status, t)),
+      ),
+    );
+}
+
+function agentHeader(section, count, t) {
+  const color = section === "idle" || section === "pinned" ? t.dim : t[section];
+  return h_flex()
+    .px(8)
+    .pt(8)
+    .h(30)
+    .flex_none()
+    .gap(6)
+    .items_center()
+    .text_size(11)
+    .font_medium()
+    .child(div().text_color(color).child(statuses[section]))
+    .child(div().text_color(t.dim).child(String(count)));
+}
+
 export default class Picker extends View {
   init(_, cx) {
     this.scope = props()?.scope ?? "agents";
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
-    if (this.scope === "agents") {
-      const parents = new Map(terminals().map((t) => [t.address, t.parent]));
-      this.order = new Map();
-      for (let id of shared("workspace.recentTerminals") ?? []) {
-        while (id && !this.order.has(id)) {
-          this.order.set(id, this.order.size);
-          id = parents.get(id);
-        }
-      }
-    }
     this.input = InputState.new({ placeholder: "Filter..." });
+    if (this.scope === "agents") {
+      this.order = new Map();
+      cx.timer.every(30000, (cx) => cx.notify());
+    }
     const initial = this.list();
-    if (this.order) this.order = new Map(initial.map((row, i) => [row.id, i]));
-    this.selected = initial.find((row) => row.active);
+    this.selected = initial.find((row) => row.active) ?? initial[0];
     this.input.on("change", (_, cx) => {
       this.selected = undefined;
       cx.notify();
@@ -139,16 +275,22 @@ export default class Picker extends View {
     const list = rows(this.scope, this.order);
     if (!query) return list;
     return list
-      .filter((row) =>
-        matches(
-          [row.title, row.detail, row.status].join(" ").toLowerCase(),
-          query,
-        ),
-      )
+      .filter((row) => {
+        const fields =
+          this.scope === "agents"
+            ? [
+                row.title,
+                row.space,
+                row.program?.name,
+                row.id,
+                row.status,
+                statuses[row.status],
+              ]
+            : [row.title, row.detail];
+        return matches(fields.join(" ").toLowerCase(), query);
+      })
       .map((row) =>
-        row.parent
-          ? { ...row, depth: 0, detail: row.parent + "  " + row.detail }
-          : row,
+        row.parent ? { ...row, depth: 0, space: row.space || row.parent } : row,
       );
   }
 
@@ -175,29 +317,45 @@ export default class Picker extends View {
     );
     this.selected = list[index];
     if (list.length) this.scroll.scroll_to_item(index);
-    const items = list.map((row, i) =>
-      h_flex()
+    const height = isAgents ? 30 : 36;
+    const groups = isAgents
+      ? Map.groupBy(list, (row) => row.section)
+      : new Map();
+    const items = list.map((row, i) => {
+      const item = h_flex()
         .id(row.id)
-        .h(36)
+        .h(height)
         .flex_none()
         .items_center()
-        .px(10)
+        .px(isAgents ? 8 : 10)
         .gap(8)
-        .rounded(6)
+        .rounded(isAgents ? 8 : 6)
         .cursor_pointer()
-        .when(index === i, (el) => el.bg(t.selection))
+        .when(index === i, (el) => el.bg(isAgents ? t.selected : t.selection))
         .hover((el) => el.bg(t.hover))
         .on_click(() => this.select(row))
         .child(
           div()
-            .w(20)
+            .w(isAgents ? 14 : 20)
+            .when(isAgents, (el) => el.flex_none().text_size(11))
             .text_color(row.active ? t.accent : t.dim)
             .child(shortcuts[i] ?? ""),
-        )
+        );
+      if (isAgents) {
+        item.child(agentContent(row, t));
+        const group = groups.get(row.section);
+        if (row !== group[0]) return item;
+        const count = group.filter((agent) => !agent.depth).length;
+        // Keep one scroll target per shortcut, even at the section boundary.
+        return v_flex()
+          .flex_none()
+          .child(agentHeader(row.section, count, t))
+          .child(item);
+      }
+      return item
         .child(
           div()
             .flex_1()
-            .pl((row.depth ?? 0) * 16)
             .truncate()
             .when(row.active, (el) => el.font_semibold())
             .child(row.title),
@@ -209,16 +367,9 @@ export default class Picker extends View {
             .text_size(12)
             .text_color(t.muted)
             .child(row.detail || ""),
-        )
-        .when(!!row.status, (el) =>
-          el.child(
-            div()
-              .text_size(12)
-              .text_color(t[row.status] ?? t.muted)
-              .child(row.status),
-          ),
-        ),
-    );
+        );
+    });
+    const visible = Math.min(shortcuts.length, Math.max(1, items.length));
     return v_flex()
       .id("picker")
       .track_focus(this.handle)
@@ -261,6 +412,10 @@ export default class Picker extends View {
           this.selected = list[(index + count - 1) % count];
         else if (key === "down" || key === "ctrl-j" || (normal && key === "j"))
           this.selected = list[(index + 1) % count];
+        else if (normal && (key === "shift-k" || key === "shift-h"))
+          this.selected = list[Math.max(0, index - 10)];
+        else if (normal && (key === "shift-j" || key === "shift-l"))
+          this.selected = list[Math.min(count - 1, index + 10)];
         else if (normal && key === "enter") this.select(this.selected);
         else if (normal && key === "g") this.selected = list[0];
         else if (normal && key === "shift-g") this.selected = list[count - 1];
@@ -299,7 +454,7 @@ export default class Picker extends View {
         v_flex()
           .id("list")
           .min_h(0)
-          .h(Math.min(shortcuts.length, Math.max(1, items.length)) * 36)
+          .h((visible + groups.size) * height)
           .overflow_y_scroll()
           .track_scroll(this.scroll)
           .children(items)
