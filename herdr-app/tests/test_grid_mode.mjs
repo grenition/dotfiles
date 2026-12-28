@@ -59,7 +59,7 @@ function setup(t, root = row(block("first"))) {
   const errors = [];
   const programs = [];
   const terminalSize = { cols: 40, rows: 20 };
-  let enabled = ["tab"];
+  let disabled;
 
   mockCore(t, (method, params) => {
     core.requests.push(method);
@@ -94,9 +94,9 @@ function setup(t, root = row(block("first"))) {
     },
     run: (...args) => actions.push(args),
     setShared: (_key, value) => {
-      enabled = value;
+      disabled = value;
     },
-    shared: () => enabled,
+    shared: () => disabled,
     spaces: () => [{ id: "space", tabs, active: true }],
     window: () => ({ visible: true }),
     terminals: () =>
@@ -142,6 +142,27 @@ function setup(t, root = row(block("first"))) {
     },
   };
 }
+
+test("disabling grid survives reload only for that tab until it closes", async (t) => {
+  const { actions, active, cx, grid, tabs, views } = setup(t);
+  grid.toggle(cx);
+  const restored = new Grid();
+  restored.update(herdr.spaces(), cx);
+  await restored.split("down", cx);
+  assert.deepEqual(actions.splice(0), [["pane.split", { direction: "down" }]]);
+
+  tabs.push({ id: "new", panes: 1 });
+  Object.assign(active, { tab: "new", pane: "second", terminal: "term-second" });
+  views.push({ ...active });
+  restored.update(herdr.spaces(), cx);
+  await restored.split("right", cx);
+  assert.deepEqual(actions, [resize("second", 2), splitPane("second", "right")]);
+  assert.deepEqual(herdr.shared(), ["tab"]);
+
+  tabs.shift();
+  restored.update(herdr.spaces(), cx);
+  assert.deepEqual(herdr.shared(), []);
+});
 
 test("right split opens beside the last stack with the original working directory", async (t) => {
   const { actions, programs, split } = setup(t, mixedLayout(3));
@@ -665,7 +686,7 @@ test("a failed activation cancels pending grid splits and leaves native splits w
   await Promise.all([grid.toggle(cx), split("right")]);
 
   assert.deepEqual(actions, []);
-  assert.deepEqual(herdr.shared(), []);
+  assert.deepEqual(herdr.shared(), ["tab"]);
   await split("down");
   assert.deepEqual(actions, [["pane.split", { direction: "down" }]]);
 });
@@ -708,7 +729,7 @@ test("a timed out activation never splits against the old visible stack", async 
   await Promise.all([grid.toggle(cx), split("right")]);
 
   assert.deepEqual(actions, []);
-  assert.deepEqual(herdr.shared(), []);
+  assert.deepEqual(herdr.shared(), ["tab"]);
 });
 
 test("a timeout while normalizing an external split cancels the rest of the queue", async (t) => {
@@ -723,7 +744,7 @@ test("a timeout while normalizing an external split cancels the rest of the queu
   await Promise.all([split("right"), split("right")]);
 
   assert.deepEqual(actions, []);
-  assert.deepEqual(herdr.shared(), []);
+  assert.deepEqual(herdr.shared(), ["tab"]);
 });
 
 test("an occluded window waits for a new frame without requesting repeated redraws", async (t) => {

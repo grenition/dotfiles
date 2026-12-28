@@ -20,7 +20,7 @@ const clean = (s) =>
     .replace(/^\[ [!.] \] /, "")
     .trim();
 const TAB_HEIGHT = 35;
-const GRID_INDICATOR_WIDTH = 42;
+const GRID_INDICATOR_WIDTH = 48;
 
 function label(tab, lead) {
   const prog = lead?.program?.name;
@@ -239,7 +239,8 @@ export default class Tabs extends View {
     const shown = space?.tabs ?? [];
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
-    const gridEnabled = shared("workspace.grid")?.includes(selected);
+    const gridEnabled =
+      selected != null && !shared("workspace.gridDisabled")?.includes(selected);
     const allPanes = panes();
     const root = layout();
     const sidebar = root?.children?.find((node) => node.id === "sidebar");
@@ -575,13 +576,28 @@ export default class Tabs extends View {
       .child(div().flex_1())
       .when(gridEnabled, (el) =>
         el.child(
-          div()
+          h_flex()
+            .h(TAB_HEIGHT)
+            .self_end()
             .flex_none()
             .ml(10)
+            .items_center()
+            .gap(5)
             .text_size(11.5)
-            .font_semibold()
-            .text_color(t.accent)
-            .child("GRID"),
+            .font_medium()
+            .text_color(t.muted)
+            .child(
+              h_flex()
+                .size(10)
+                .flex_wrap()
+                .gap(2)
+                .children(
+                  Array.from({ length: 4 }, () =>
+                    div().size(4).rounded(1).bg(t.accent),
+                  ),
+                ),
+            )
+            .child("Grid"),
         ),
       );
   }

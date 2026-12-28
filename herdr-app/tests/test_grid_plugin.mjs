@@ -94,10 +94,8 @@ function setup() {
   return { actions, state, panes, terminals, press, mountPopup };
 }
 
-test("workspace keys toggle grid and split panes in both directions", async () => {
+test("grid handles the first split before render and can be toggled off and on", async () => {
   const { actions, press, state } = setup();
-  await press("alt-shift-g");
-  assert.deepEqual(state.get("workspace.grid"), ["tab"]);
   await press("cmd-d");
   assert.deepEqual(actions.splice(0), [
     ["layout.resize", { id: "pane", weight: 2 }],
@@ -105,8 +103,11 @@ test("workspace keys toggle grid and split panes in both directions", async () =
   ]);
 
   await press("alt-shift-g");
-  assert.deepEqual(state.get("workspace.grid"), []);
+  assert.deepEqual(state.get("workspace.gridDisabled"), ["tab"]);
+  await press("cmd-d");
+  assert.deepEqual(actions.splice(0), [["pane.split", { direction: "right" }]]);
   await press("alt-shift-g");
+  assert.deepEqual(state.get("workspace.gridDisabled"), []);
   await press("cmd-shift-d");
   assert.deepEqual(actions.splice(0), [
     ["pane.split", { pane: "pane", direction: "down" }],
@@ -148,7 +149,6 @@ test("scroll keys scroll history or reach the focused alternate screen", async (
 
 test("a popup waits for its terminal before docking with grid enabled", async (t) => {
   const { actions, mountPopup, panes, press, terminals } = setup();
-  await press("alt-shift-g");
   const reads = t.mock.method(herdr, "terminals");
   const popup = mountPopup("popup");
   t.after(() => popup.close());
@@ -170,6 +170,7 @@ test("a popup waits for its terminal before docking with grid enabled", async (t
 
 test("closing a popup during terminal.keep preserves the terminal", async () => {
   const { actions, mountPopup, press, terminals } = setup();
+  await press("alt-shift-g");
   terminals.push({ address: "docking", state: "live" });
   const docking = mountPopup("docking");
   await press("cmd-shift-d");

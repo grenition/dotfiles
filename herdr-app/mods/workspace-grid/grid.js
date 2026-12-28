@@ -26,7 +26,7 @@ import {
   snapshotPath,
 } from "./document.js";
 
-const GRID_KEY = "workspace.grid";
+const DISABLED_KEY = "workspace.gridDisabled";
 const MAX_RETRIES = 10;
 const REFLOW_TIMEOUT = 1500;
 
@@ -58,16 +58,26 @@ function resized(previous, current) {
 }
 
 export class Grid {
-  tabs = new Map((shared(GRID_KEY) ?? []).map((id) => [id, {}]));
+  tabs = new Map((shared(DISABLED_KEY) ?? []).map((id) => [id, null]));
   queues = new Map();
   minVersion = 0;
-  path = this.tabs.size ? snapshotPath() : null;
+  path = snapshotPath();
+
+  stateFor(id) {
+    if (id && !this.tabs.has(id)) this.tabs.set(id, {});
+    return this.tabs.get(id);
+  }
+
+  saveDisabled() {
+    const disabled = [];
+    for (const [id, state] of this.tabs) if (!state) disabled.push(id);
+    setShared(DISABLED_KEY, disabled);
+  }
 
   async tree(id, refresh = false, view) {
     const local = !id.includes("/");
     let path;
     if (local && !refresh) {
-      this.path ??= snapshotPath();
       const single = singlePane(view ?? tabPanes(id));
       if (single) return single;
       path = await this.path;
@@ -134,15 +144,16 @@ export class Grid {
     if (this.queues.get(id) === task) this.queues.delete(id);
   }
 
-  disable(id) {
+  disable(id, closed = false) {
     const state = this.tabs.get(id);
-    state.timer?.cancel();
-    if (state.onFrame) {
+    state?.timer?.cancel();
+    if (state?.onFrame) {
       state.cancelled = true;
       state.onFrame();
     }
-    this.tabs.delete(id);
-    setShared(GRID_KEY, [...this.tabs.keys()]);
+    if (closed) this.tabs.delete(id);
+    else this.tabs.set(id, null);
+    if (!closed || !state) this.saveDisabled();
   }
 
   abort(id, state) {
@@ -153,11 +164,11 @@ export class Grid {
   toggle(cx) {
     const { tab: id, pane } = focused() ?? {};
     if (!id) return;
-    if (this.tabs.has(id)) return this.disable(id);
+    if (this.stateFor(id)) return this.disable(id);
     unzoom(pane);
     const state = {};
     this.tabs.set(id, state);
-    setShared(GRID_KEY, [...this.tabs.keys()]);
+    this.saveDisabled();
     return this.enqueue(id, async () => {
       try {
         const root = await this.readyTree(id, cx);
@@ -199,7 +210,7 @@ export class Grid {
   split(direction, cx) {
     const origin = focused();
     const tab = origin?.tab;
-    const state = this.tabs.get(tab);
+    const state = this.stateFor(tab);
     if (!state || !origin?.pane) {
       if (!this.queues.has(tab)) return run("pane.split", { direction });
       return this.enqueue(tab, () => {
@@ -232,20 +243,26 @@ export class Grid {
   }
 
   update(all, cx) {
-    if (!this.tabs.size) return;
     const { width, height } = globalThis.window.viewport_size();
-    const tabs = all.flatMap((s) => s.tabs);
+    const tabs = new Map();
+    for (const space of all) {
+      for (const tab of space.tabs) {
+        tabs.set(tab.id, tab);
+        this.stateFor(tab.id);
+      }
+    }
     for (const [id, state] of this.tabs) {
-      const tab = tabs.find((t) => t.id === id);
+      const tab = tabs.get(id);
       if (!tab) {
         const machine = id.includes("/") ? id.split("/")[0] : null;
         if (
           machines().some((m) => m.name === machine && m.layout === "ready")
         ) {
-          this.disable(id);
+          this.disable(id, true);
         }
         continue;
       }
+      if (!state) continue;
 
       if (state.onFrame) {
         if (focused()?.tab !== id) continue;
