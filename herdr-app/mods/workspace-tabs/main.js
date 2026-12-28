@@ -490,6 +490,8 @@ export default class Tabs extends View {
             .left(0)
             .size_full(),
         );
+    const gridCell = () => div().size(4).rounded(1).bg(t.accent);
+    const gridRow = () => h_flex().gap(2).child(gridCell()).child(gridCell());
     return h_flex()
       .id("sheet-tab-row")
       .relative()
@@ -577,15 +579,7 @@ export default class Tabs extends View {
             .font_medium()
             .text_color(t.muted)
             .child(
-              h_flex()
-                .size(10)
-                .flex_wrap()
-                .gap(2)
-                .children(
-                  Array.from({ length: 4 }, () =>
-                    div().size(4).rounded(1).bg(t.accent),
-                  ),
-                ),
+              v_flex().flex_none().gap(2).child(gridRow()).child(gridRow()),
             )
             .child("Grid"),
         ),
