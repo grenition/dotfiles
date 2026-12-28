@@ -17,6 +17,7 @@ watch = true
 "hunk.review.previousFile" = [",", "ctrl+h", "backspace", "shift+tab"]
 "hunk.review.nextFile" = [".", "ctrl+l", "tab"]
 "hunk.app.toggleFocusArea" = "ctrl+p"
+"hunk.app.quit" = "ctrl+c"
 
 [themes.workspace-dark]
 base = "dark-plus"
