@@ -283,12 +283,6 @@ export default class Tabs extends View {
         .on_mouse_down("left", stop)
         .on_click(action)
         .child(icon);
-    const foot = (side) =>
-      svg(`mods/sheet-tabs/foot-${side}.svg`)
-        .size(9)
-        .absolute()
-        .bottom(0)
-        .text_color(t.background);
     const item = (c, i) => {
       const lead = leadPane(allPanes, c.id);
       const program = lead?.program;
@@ -300,7 +294,7 @@ export default class Tabs extends View {
         .h(TAB_HEIGHT)
         .px(squeeze ? 4 : 13)
         .gap(squeeze ? 4 : 7)
-        .rounded_t(9)
+        .rounded(9)
         .items_center()
         .flex_none()
         .text_size(12.5)
@@ -397,7 +391,6 @@ export default class Tabs extends View {
         );
       return h_flex()
         .id(`tab-slot-${c.id}`)
-        .relative()
         .h(TAB_HEIGHT)
         .items_start()
         .flex_none()
@@ -410,10 +403,7 @@ export default class Tabs extends View {
           }
           this.measure(cx);
         })
-        .child(tab)
-        .when(c.active && !compact, (el) =>
-          el.child(foot("left").left(0)).child(foot("right").right(0)),
-        );
+        .child(tab);
     };
     this.shown = shown;
     const ids = new Set(shown.map((tab) => tab.id));
