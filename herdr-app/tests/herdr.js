@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 
 export const herdr = {};
 const bindings =
-  "checking closeOverlay exec focused hc layout machines nextCommand notify openOverlay panes props readTextFile run setShared shared spaces terminals window writeTextFile".split(
+  "agents checking closeOverlay exec focused hc home layout machines nextCommand notify openOverlay panes props readTextFile run setShared shared spaces terminals theme window writeTextFile".split(
     " ",
   );
 const hooks = registerHooks({
@@ -14,9 +14,21 @@ const hooks = registerHooks({
         context,
       );
     }
-    if (specifier === "gpui-kit") {
+    if (specifier === "gpui-kit" || specifier === "gpui-base") {
       return nextResolve(
-        "data:text/javascript,export class View {}; export const div = () => ({})",
+        `data:text/javascript,
+          export class View {}
+          export const div = (kind) => new Proxy({
+            kind, nodes: [], style: {},
+            child(node) { this.nodes.push(node); return this; },
+            children(nodes) { this.nodes.push(...nodes); return this; },
+            when(condition, apply) { return condition ? apply(this) : this; },
+            on_key_down(fn) { this.keyDown = fn; return this; },
+            on_action(name, fn) { this[name] = fn; return this; },
+          }, { get: (el, key, self) => el[key] ?? ((value) => { el.style[key] = value; return self; }) });
+          export const h_flex = () => div("row"), v_flex = () => div("column"), Input = { new: div };
+          export const InputState = { new: () => ({ value: () => "", on() {} }) };
+          export const ScrollHandle = { new: () => ({ scroll_to_item() {} }) };`,
         context,
       );
     }
@@ -30,6 +42,8 @@ export const { Grid } = await import("../mods/workspace-grid/grid.js");
 export const { readTree, reflow } =
   await import("../mods/workspace-grid/document.js");
 export const { default: Workspace } = await import("../mods/workspace/main.js");
+export const { default: Picker } =
+  await import("../mods/workspace-spaces/main.js");
 export const { default: WorkspaceGrid } =
   await import("../mods/workspace-grid/main.js");
 hooks.deregister();

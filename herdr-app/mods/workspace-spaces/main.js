@@ -8,6 +8,7 @@ import {
   panes,
   props,
   run,
+  shared,
   spaces,
   terminals,
   theme,
@@ -16,13 +17,15 @@ import {
 const titles = { spaces: "Spaces", sessions: "Sessions", agents: "Agents" };
 const shortcuts = [..."1234567890"];
 
-function agentRows() {
+function agentRows(order) {
   const listed = new Map(agents().map((a) => [a.address, a]));
   const live = new Map(
     terminals()
       .filter((t) => t.state === "live")
       .map((t) => [t.address, t]),
   );
+  const rank = (t) => order.get(t.address) ?? order.size;
+  const byRecent = (a, b) => rank(a) - rank(b);
   const children = Map.groupBy(live.values(), (t) => t.parent);
   const rows = [];
   function add(t, depth, parent) {
@@ -47,10 +50,10 @@ function agentRows() {
         .join("  "),
       status: agent?.status || t.status,
     });
-    for (const child of children.get(t.address) ?? [])
+    for (const child of children.get(t.address)?.sort(byRecent) ?? [])
       add(child, depth + 1, title);
   }
-  for (const agent of listed.values()) {
+  for (const agent of [...listed.values()].sort(byRecent)) {
     let parent = live.get(agent.address)?.parent;
     while (parent && !listed.has(parent)) parent = live.get(parent)?.parent;
     if (!parent) add(live.get(agent.address) ?? agent, 0);
@@ -58,8 +61,8 @@ function agentRows() {
   return rows;
 }
 
-function rows(scope) {
-  if (scope === "agents") return agentRows();
+function rows(scope, order) {
+  if (scope === "agents") return agentRows(order);
   const short = (path) => path?.replace(home(), "~");
   if (scope === "spaces")
     return spaces().map((s) => ({
@@ -105,8 +108,20 @@ export default class Picker extends View {
     this.scope = props()?.scope ?? "agents";
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
-    this.selected = rows(this.scope).find((row) => row.active);
+    if (this.scope === "agents") {
+      const parents = new Map(terminals().map((t) => [t.address, t.parent]));
+      this.order = new Map();
+      for (let id of shared("workspace.recentTerminals") ?? []) {
+        while (id && !this.order.has(id)) {
+          this.order.set(id, this.order.size);
+          id = parents.get(id);
+        }
+      }
+    }
     this.input = InputState.new({ placeholder: "Filter..." });
+    const initial = this.list();
+    if (this.order) this.order = new Map(initial.map((row, i) => [row.id, i]));
+    this.selected = initial.find((row) => row.active);
     this.input.on("change", (_, cx) => {
       this.selected = undefined;
       cx.notify();
@@ -121,7 +136,7 @@ export default class Picker extends View {
 
   list() {
     const query = this.input.value().trim().toLowerCase();
-    const list = rows(this.scope);
+    const list = rows(this.scope, this.order);
     if (!query) return list;
     return list
       .filter((row) =>
@@ -149,7 +164,8 @@ export default class Picker extends View {
   render() {
     const t = theme();
     const work = layout()?.children?.find((node) => node.id === "work");
-    const pane = work?.children?.find((node) => node.id === "main")?.content?.pane;
+    const pane = work?.children?.find((node) => node.id === "main")?.content
+      ?.pane;
     const border = pane?.focus ?? pane?.border;
     const list = this.list();
     const isAgents = this.scope === "agents";

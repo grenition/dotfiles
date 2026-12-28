@@ -44,6 +44,7 @@ function setup() {
     nextCommand: () =>
       new Promise((resolve) => listeners.set(scope.getStore(), resolve)),
     notify: ({ body }) => assert.fail(body),
+    openOverlay: (spec) => actions.push(["openOverlay", spec]),
     panes: () => panes,
     props: () => undefined,
     run(action, args) {
@@ -93,6 +94,24 @@ function setup() {
 
   return { actions, state, panes, terminals, press, mountPopup };
 }
+
+test("all picker shortcuts use the compact dialog", async () => {
+  const { actions, press } = setup();
+  const { overlay } = config("mods/workspace-spaces/mod.json");
+  assert.equal(overlay.width, 540);
+  assert.equal(overlay.height, undefined);
+  for (const [key, scope] of [
+    ["alt-s", "spaces"],
+    ["alt-shift-s", "sessions"],
+    ["cmd-p", "sessions"],
+  ]) {
+    await press(key);
+    assert.deepEqual(actions.shift(), [
+      "openOverlay",
+      { mod: "workspace-spaces", props: { scope }, ...overlay },
+    ]);
+  }
+});
 
 test("grid handles the first split before render and can be toggled off and on", async () => {
   const { actions, press, state } = setup();
