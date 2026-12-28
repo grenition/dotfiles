@@ -137,7 +137,7 @@ function spaceRows() {
   });
 }
 
-function spaceContent(row, t) {
+function spaceContent(row, t, closing) {
   const color = row.color;
   const fill = color.startsWith("#") ? color : (spaceMarks[color] ?? t[color]);
   return h_flex()
@@ -160,7 +160,7 @@ function spaceContent(row, t) {
         .child(row.avatar),
     )
     .child(div().flex_initial().min_w(48).truncate().child(row.title))
-    .when(!!row.detail, (el) =>
+    .when(!closing && !!row.detail, (el) =>
       el.child(
         div()
           .flex_auto()
@@ -214,7 +214,7 @@ function agentStatus(status, t) {
     : dot.bg(t[status] ?? t.dim);
 }
 
-function agentContent(row, t) {
+function agentContent(row, t, closing) {
   const { program, space, title, status, since } = row;
   const ink = status === "idle" && !row.active ? t.muted : t.foreground;
   const detail = space && space !== title;
@@ -241,7 +241,7 @@ function agentContent(row, t) {
         .child(
           div()
             .min_w(0)
-            .when(!!detail, (el) => el.max_w(170))
+            .when(!!detail, (el) => el.max_w(closing ? 100 : 170))
             .truncate()
             .text_color(ink)
             .when(row.active, (el) => el.font_semibold())
@@ -258,7 +258,7 @@ function agentContent(row, t) {
           ),
         ),
     )
-    .when(since != null, (el) =>
+    .when(!closing && since != null, (el) =>
       el.child(
         div()
           .flex_none()
@@ -267,7 +267,7 @@ function agentContent(row, t) {
           .child(duration(since)),
       ),
     )
-    .when(!!status, (el) =>
+    .when(!closing && !!status, (el) =>
       el.child(
         h_flex()
           .w(14)
@@ -311,6 +311,7 @@ export default class Picker extends View {
     });
     this.input.on("submit", () => this.select(this.selected ?? this.list()[0]));
     this.input.on("focus", (_, cx) => {
+      this.pendingClose = null;
       this.searching = true;
       cx.notify();
     });
@@ -318,6 +319,7 @@ export default class Picker extends View {
   }
 
   list() {
+    if (this.pendingClose) return this.pendingClose.list;
     const query = this.input.value().trim().toLowerCase();
     const isAgents = this.scope === "agents";
     const list = isAgents ? agentRows(this.order) : spaceRows();
@@ -342,11 +344,76 @@ export default class Picker extends View {
   }
 
   select(row) {
-    if (!row) return;
+    if (!row || this.pendingClose) return;
     closeOverlay(props().overlay);
     if (this.scope === "agents")
       run(row.pane ? "pane.focus" : "terminal.peek", { terminal: row.id });
     else run("space.select", { id: row.id });
+  }
+
+  get canClose() {
+    return Boolean(
+      this.scope === "spaces" ? this.selected?.id : this.selected?.pane,
+    );
+  }
+
+  get hint() {
+    if (this.pendingClose) return "";
+    if (this.searching) return "Ctrl+J/K move    Esc normal";
+    return (
+      "j/k move    / search    Enter open" + (this.canClose ? "    x close" : "")
+    );
+  }
+
+  resumeList(cx) {
+    this.pendingClose = null;
+    this.searching = false;
+    this.handle.focus();
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  confirmClose(cx) {
+    const row = this.pendingClose?.row;
+    if (!row) return;
+    this.resumeList(cx);
+    if (this.scope === "spaces") {
+      if (spaces().some((s) => s.id === row.id))
+        run("space.close", { id: row.id, confirmed: true });
+    } else if (
+      agents().some((a) => a.address === row.id && a.pane === row.pane)
+    ) {
+      run("pane.close", { pane: row.pane });
+    }
+  }
+
+  closePrompt(t) {
+    const question =
+      this.scope === "spaces" ? "End all terminals here?" : "End terminal?";
+    const button = (label, key, color, action) =>
+      h_flex()
+        .id(label)
+        .h(22)
+        .px(7)
+        .gap(5)
+        .items_center()
+        .rounded(5)
+        .bg(t.raised)
+        .hover((s) => s.bg(t.hover))
+        .cursor_pointer()
+        .on_click(action)
+        .child(div().font_medium().text_color(color).child(label))
+        .child(div().text_size(10.5).text_color(t.muted).child(key));
+    return h_flex()
+      .flex_none()
+      .gap(6)
+      .items_center()
+      .text_size(12)
+      .child(div().text_color(t.muted).child(question))
+      .child(
+        button("Cancel", "Esc", t.foreground, (_, cx) => this.resumeList(cx)),
+      )
+      .child(button("Close", "↵", t.ansi1, (_, cx) => this.confirmClose(cx)));
   }
 
   render() {
@@ -367,7 +434,9 @@ export default class Picker extends View {
     const groups = isAgents
       ? Map.groupBy(list, (row) => row.section)
       : new Map();
+    const content = isAgents ? agentContent : spaceContent;
     const items = list.map((row, i) => {
+      const closing = row.id === this.pendingClose?.row.id;
       const item = h_flex()
         .id(row.id)
         .h(height)
@@ -376,10 +445,13 @@ export default class Picker extends View {
         .px(8)
         .gap(8)
         .rounded(8)
-        .cursor_pointer()
         .when(index === i, (el) => el.bg(t.selected))
-        .when(index !== i, (el) => el.hover((s) => s.bg(t.hover)))
-        .on_click(() => this.select(row))
+        .when(!this.pendingClose, (el) =>
+          el
+            .cursor_pointer()
+            .when(index !== i, (el) => el.hover((s) => s.bg(t.hover)))
+            .on_click(() => this.select(row)),
+        )
         .child(
           div()
             .w(14)
@@ -388,7 +460,8 @@ export default class Picker extends View {
             .text_color(row.active ? t.accent : t.dim)
             .child(shortcuts[i] ?? ""),
         )
-        .child(isAgents ? agentContent(row, t) : spaceContent(row, t));
+        .child(content(row, t, closing))
+        .when(closing, (el) => el.child(this.closePrompt(t)));
       const group = groups.get(row.section);
       if (row !== group?.[0]) return item;
       const count = group.filter((agent) => !agent.depth).length;
@@ -412,16 +485,17 @@ export default class Picker extends View {
       .border_color(t[border?.color] ?? border?.color ?? t.border)
       .text_color(t.foreground)
       .text_size(14)
-      .when(this.searching, (el) =>
-        el.on_action("overlay.close", (_, cx) => {
-          this.searching = false;
-          this.handle.focus();
-          cx.stop_propagation();
-          cx.notify();
-        }),
+      .when(Boolean(this.searching || this.pendingClose), (el) =>
+        el.on_action("overlay.close", (_, cx) => this.resumeList(cx)),
       )
       .on_key_down((e, cx) => {
         const key = e.keystroke;
+        if (this.pendingClose) {
+          if (key === "escape") return this.resumeList(cx);
+          if (key === "enter") return this.confirmClose(cx);
+          cx.stop_propagation();
+          return;
+        }
         const normal = !this.searching;
         const shortcut = shortcuts.indexOf(key);
         const count = list.length || 1;
@@ -436,6 +510,8 @@ export default class Picker extends View {
         else if (normal && (key === "shift-j" || key === "shift-l"))
           this.selected = list[Math.min(count - 1, index + 10)];
         else if (normal && key === "enter") this.select(this.selected);
+        else if (normal && key === "x" && this.canClose)
+          this.pendingClose = { row: this.selected, list };
         else if (normal && key === "g") this.selected = list[0];
         else if (normal && key === "shift-g") this.selected = list[count - 1];
         else if (normal && (key === "/" || key === "i")) this.input.focus();
@@ -447,16 +523,7 @@ export default class Picker extends View {
         h_flex()
           .items_center()
           .child(div().flex_1().font_semibold().child(titles[this.scope]))
-          .child(
-            div()
-              .text_size(12)
-              .text_color(t.muted)
-              .child(
-                this.searching
-                  ? "Ctrl+J/K move    Esc normal"
-                  : "j/k move    / search    Enter open",
-              ),
-          ),
+          .child(div().text_size(12).text_color(t.muted).child(this.hint)),
       )
       .child(
         Input.new(this.input)

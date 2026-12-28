@@ -139,6 +139,127 @@ test("spaces keep their identity when filtering by branch, folder or machine", (
   assert.deepEqual(calls, [["space.select", { id: "b" }]]);
 });
 
+function closePicker(scope) {
+  const entries = [
+    { id: "s1", name: "app", address: "t1", pane: "p1" },
+    { id: "server/s2", name: "tools", address: "t2", pane: "p2" },
+    { id: "s3", name: "tools-api", address: "t3", pane: "p3" },
+  ];
+  const calls = [];
+  Object.assign(herdr, {
+    spaces: () => entries,
+    agents: () => entries,
+    terminals: () => [],
+    shared: () => undefined,
+    home: () => "/home/me",
+    theme: () => ({}),
+    layout: () => null,
+    closeOverlay: assert.fail,
+    openOverlay: assert.fail,
+    run: (...args) => calls.push(args),
+  });
+  const picker = open(scope);
+  const cx = { notify() {}, stop_propagation() {} };
+  const press = (keystroke) => picker.render().keyDown({ keystroke }, cx);
+  return { picker, entries, calls, cx, press };
+}
+
+for (const scope of ["spaces", "agents"]) {
+  test(`${scope}: Esc cancels inline and j/k work without a focus event`, (t) => {
+    const { picker, calls, cx, press } = closePicker(scope);
+    const focus = t.mock.method(picker.handle, "focus");
+    picker.input.value = () => "tools";
+    const [first, second] = ids(picker);
+    press("j");
+    assert.equal(picker.selected.id, second);
+    press("x");
+    press("k");
+    assert.equal(picker.selected.id, second);
+    const stop = t.mock.method(cx, "stop_propagation");
+    picker.render()["overlay.close"]({}, cx);
+    assert.equal(stop.mock.callCount(), 1);
+    assert.equal(focus.mock.callCount(), 1);
+    assert.equal(picker.input.value(), "tools");
+    assert.equal(picker.selected.id, second);
+    press("k");
+    assert.equal(picker.selected.id, first);
+    press("x");
+    press("escape");
+    press("j");
+    assert.equal(picker.selected.id, second);
+    assert.deepEqual(calls, []);
+  });
+
+  test(`${scope}: the confirmation stays on its row until cancelled`, () => {
+    const { picker, press, entries, calls } = closePicker(scope);
+    press("j");
+    const target = picker.selected.id;
+    press("x");
+    entries.push(entries.shift());
+    assert.equal(ids(picker)[1], target);
+    press("escape");
+    assert.equal(ids(picker)[0], target);
+    assert.equal(picker.selected.id, target);
+    assert.deepEqual(calls, []);
+  });
+
+  test(`${scope}: Enter confirms the original target after reordering`, () => {
+    const { press, calls, entries } = closePicker(scope);
+    press("j");
+    press("x");
+    press("1");
+    entries.push(entries.shift());
+    assert.deepEqual(calls, []);
+    press("enter");
+    assert.deepEqual(calls, [
+      scope === "spaces"
+        ? ["space.close", { id: "server/s2", confirmed: true }]
+        : ["pane.close", { pane: "p2" }],
+    ]);
+  });
+
+  test(`${scope}: a stale confirmation cannot close another target`, () => {
+    const { press, calls, entries } = closePicker(scope);
+    press("j");
+    press("x");
+    if (scope === "spaces") entries.splice(1, 1);
+    else entries[1].pane = "replacement";
+    press("enter");
+    assert.deepEqual(calls, []);
+  });
+}
+
+test("x is text during search and never closes a missing pane or empty selection", () => {
+  Object.assign(herdr, {
+    agents: () => [{ address: "parent", pane: "p1" }],
+    terminals: () => [{ address: "child", parent: "parent", state: "live" }],
+    spaces: () => [{ id: "s1", name: "app" }],
+    shared: () => undefined,
+    home: () => "/home/me",
+    theme: () => ({}),
+    layout: () => null,
+    closeOverlay: assert.fail,
+    openOverlay: assert.fail,
+    run: assert.fail,
+  });
+  const cx = { notify() {}, stop_propagation() {} };
+  for (const scope of ["spaces", "agents"]) {
+    const picker = open(scope);
+    picker.searching = true;
+    picker.render().keyDown({ keystroke: "x" }, { stop_propagation: assert.fail });
+    picker.searching = false;
+    if (scope === "agents") {
+      picker.render().keyDown({ keystroke: "j" }, cx);
+      assert.equal(picker.selected.id, "child");
+      picker.render().keyDown({ keystroke: "x" }, cx);
+      assert.ok(!picker.pendingClose);
+    }
+    picker.input.value = () => "no matches";
+    picker.render().keyDown({ keystroke: "x" }, cx);
+    assert.ok(!picker.pendingClose);
+  }
+});
+
 test("Shift+H/J/K/L jump ten rows in both pickers, clamp at edges and allow typing", () => {
   const entries = Array.from({ length: 15 }, (_, i) => ({
     id: String(i),
