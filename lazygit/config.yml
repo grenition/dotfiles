@@ -29,10 +29,10 @@ keybinding:
     # vim-style fast jumps, mirrors nvim HJKL
     prevPage: 'K'
     nextPage: 'J'
-    prevBlock-alt2: 'H'
-    nextBlock-alt2: 'L'
-    scrollDownMain-alt1: '<ctrl+j>'
-    scrollUpMain-alt1: '<ctrl+k>'
+    prevBlock: [<left>, h, 'H']
+    nextBlock: [<right>, l, 'L']
+    scrollDownMain: [<pgdown>, '<ctrl+j>', <ctrl+d>]
+    scrollUpMain: [<pgup>, '<ctrl+k>', <ctrl+u>]
     scrollLeft: '<ctrl+h>'
     scrollRight: '<ctrl+l>'
   commits:
