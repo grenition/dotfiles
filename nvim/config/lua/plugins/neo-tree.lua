@@ -6,7 +6,7 @@ return {
       {
         event = "neo_tree_preview_before_render",
         handler = function(ev)
-          if not ev.preview.config.use_float then return end
+          if not ev.preview.config.use_float or not Snacks.config.image.enabled then return end
           local image, buf = Snacks.image, ev.preview.bufnr
           image.placement.clean(buf)
           local path = vim.api.nvim_buf_get_name(ev.bufnr)
@@ -40,28 +40,10 @@ return {
       filtered_items = {
         hide_dotfiles = false,
       },
-      window = {
-        mappings = {
-          -- both spellings override the default "<esc>" = "cancel"
-          ["<Esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
-          ["<esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
-        },
-      },
     },
-    buffers = {
-      window = {
-        mappings = {
-          ["<Esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
-          ["<esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
-        },
-      },
-    },
-    git_status = {
-      window = {
-        mappings = {
-          ["<Esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
-          ["<esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
-        },
+    window = {
+      mappings = {
+        ["<esc>"] = { function() vim.cmd.wincmd "p" end, desc = "Jump back to code" },
       },
     },
   },

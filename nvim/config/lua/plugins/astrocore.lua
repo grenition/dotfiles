@@ -1,5 +1,3 @@
--- Ported from vim/vimrc
-
 local selection = require "workspace.selection"
 
 local function selected_text()
@@ -10,12 +8,14 @@ end
 local function grep_selection(all_files)
   local text = selected_text()
   if text == "" then return end
-  -- Escape hyphens too, since Snacks interprets " --" as ripgrep options.
+  -- Snacks trims edge whitespace and treats " --" as the start of ripgrep options.
   local pattern = vim.fn.escape(text, [[\.^$|?*+()[]{}-]]):gsub("\n", [[\n]])
+  local function escape_whitespace(spaces) return (spaces:gsub("[ \t]", { [" "] = [[\x20]], ["\t"] = [[\t]] })) end
+  pattern = pattern:gsub("^[ \t]+", escape_whitespace):gsub("[ \t]+$", escape_whitespace)
   vim.cmd.normal { args = { vim.keycode "<Esc>" }, bang = true }
   require("snacks").picker.grep {
     search = pattern,
-    args = text:find("\n") and { "--multiline" } or nil,
+    args = text:find "\n" and { "--multiline" } or nil,
     hidden = all_files,
     ignored = all_files,
   }
@@ -23,9 +23,9 @@ end
 
 local function find_selected_file()
   local text = selected_text()
-  if text:find("\n") then return vim.notify("Select a file name on one line", vim.log.levels.INFO) end
+  if text:find "\n" then return vim.notify("Select a file name on one line", vim.log.levels.INFO) end
   vim.cmd.normal { args = { vim.keycode "<Esc>" }, bang = true }
-  require("snacks").picker.files { pattern = text, hidden = vim.fn.isdirectory ".git" == 1 }
+  require("snacks").picker.files { pattern = text, hidden = vim.fs.root(vim.fn.getcwd(), ".git") ~= nil }
 end
 
 local function replace_selection()
@@ -41,40 +41,39 @@ return {
   ---@type AstroCoreOpts
   opts = {
     treesitter = { ensure_installed = { "html" } },
-    -- Configure core features of AstroNvim
     features = {
-      large_buf = { size = 1024 * 256, lines = 10000 },             -- set global limits for large files for disabling features like treesitter
-      autopairs = true,                                             -- enable autopairs at start
-      cmp = true,                                                   -- enable completion at start
-      diagnostics = { virtual_text = true, virtual_lines = false }, -- diagnostic settings on startup
-      highlighturl = true,                                          -- highlight URLs at start
-      notifications = true,                                         -- enable notifications at start
+      large_buf = { size = 1024 * 256, lines = 10000 },
+      autopairs = true,
+      cmp = true,
+      diagnostics = { virtual_text = true, virtual_lines = false },
+      highlighturl = true,
+      notifications = true,
     },
-    -- Diagnostics configuration (for vim.diagnostics.config({...})) when diagnostics are on
     diagnostics = {
       virtual_text = true,
       underline = true,
     },
-    -- passed to `vim.filetype.add`
     filetypes = {
-      -- see `:h vim.filetype.add` for usage
+      extension = { mdx = "markdown.mdx" },
       filename = {
         [".gitlab-ci.yml"] = "yaml.gitlab",
       },
       pattern = {
-        [".*%.gitlab%-ci%.ya?ml"] = "yaml.gitlab",
-        [".*/%.gitlab/ci/.*%.ya?ml"] = "yaml.gitlab",
-        [".*/%.gitlab/workflows/.*%.ya?ml"] = "yaml.gitlab",
+        [".*%.gitlab%-ci%.ya?ml"] = { "yaml.gitlab", { priority = 1 } },
+        [".*/%.gitlab/ci/.*%.ya?ml"] = { "yaml.gitlab", { priority = 1 } },
+        [".*/%.gitlab/workflows/.*%.ya?ml"] = { "yaml.gitlab", { priority = 1 } },
+        [".*/roles/[^/]+/tasks/[^/]+%.ya?ml"] = "yaml.ansible",
+        [".*/roles/[^/]+/handlers/[^/]+%.ya?ml"] = "yaml.ansible",
+        [".*/playbooks/[^/]+%.ya?ml"] = "yaml.ansible",
       },
     },
-    -- vim options can be configured here
     options = {
-      opt = {                  -- vim.opt.<key>
-        relativenumber = true, -- sets vim.opt.relativenumber
-        number = true,         -- sets vim.opt.number
-        spell = false,         -- sets vim.opt.spell
-        signcolumn = "yes",    -- sets vim.opt.signcolumn to yes
-        wrap = false,          -- sets vim.opt.wrap
+      opt = {
+        relativenumber = true,
+        number = true,
+        spell = false,
+        signcolumn = "yes",
+        wrap = false,
         scrolloff = 8,
         tabstop = 4,
         shiftwidth = 4,
@@ -88,23 +87,21 @@ return {
         splitright = true,
         clipboard = "unnamedplus",
       },
-      g = { -- vim.g.<key>
-        -- configure global vim variables (vim.g)
-        -- NOTE: `mapleader` and `maplocalleader` must be set in the AstroNvim opts or before `lazy.setup`
-        -- This can be found in the `lua/lazy_setup.lua` file
-      },
     },
-    -- per-filetype indentation (from vimrc augroup)
     autocmds = {
       indent = {
         {
           event = "FileType",
-          pattern = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "jsonc", "html", "css", "scss", "sass", "less", "xml", "yaml", "ruby", "sh", "zsh", "terraform", "hcl", "nix", "markdown" },
+          pattern = {
+            "javascript,javascriptreact,typescript,typescriptreact",
+            "json,jsonc,html,css,scss,sass,less,xml,yaml,yaml.*",
+            "ruby,sh,zsh,terraform,hcl,nix,markdown,markdown.mdx",
+          },
           command = "setlocal expandtab tabstop=2 shiftwidth=2 softtabstop=2",
         },
         {
           event = "FileType",
-          pattern = { "python", "c", "cpp", "objc", "objcpp", "java", "kotlin", "cs", "rust", "php", "swift", "lua", "perl", "sql" },
+          pattern = "python,c,cpp,objc,objcpp,java,kotlin,cs,rust,php,swift,lua,perl,sql",
           command = "setlocal expandtab tabstop=4 shiftwidth=4 softtabstop=4",
         },
         {
@@ -130,25 +127,18 @@ return {
           event = "VimResized",
           desc = "Close the file tree sidebar when the window is narrower than 120 columns",
           callback = function()
-            if vim.o.columns >= 120 or not package.loaded["neo-tree"] then return end
-            local position = require("neo-tree").config.window.position
-            require("neo-tree.command").execute { action = "close", position = position }
+            if vim.o.columns >= 120 then return end
+            local position = vim.tbl_get(package.loaded, "neo-tree", "config", "window", "position")
+            if position then require("neo-tree.command").execute { action = "close", position = position } end
           end,
         },
       },
     },
-    -- Mappings can be configured through AstroCore as well.
-    -- NOTE: keycodes follow the casing in the vimdocs. For example, `<Leader>` must be capitalized
     mappings = {
-      -- first key is the mode
       n = {
-        -- second key is the lefthand side of the map
-
-        -- navigate buffer tabs
         ["<Tab>"] = { function() require("astrocore.buffer").nav(vim.v.count1) end, desc = "Next buffer" },
         ["<S-Tab>"] = { function() require("astrocore.buffer").nav(-vim.v.count1) end, desc = "Previous buffer" },
 
-        -- mappings seen under group name "Buffer"
         ["<Leader>bd"] = {
           function()
             require("astroui.status.heirline").buffer_picker(
@@ -161,12 +151,13 @@ return {
         -- close buffer on q, Q keeps macro recording
         ["q"] = {
           function()
-            if vim.bo.modified and vim.bo.buftype == "" then
+            if vim.bo.modified and (vim.bo.buftype == "" or vim.bo.buftype == "acwrite") then
               local choice = vim.fn.confirm("Save changes before closing buffer?", "&Yes\n&No\n&Cancel")
               if choice == 0 or choice == 3 then return end
               if choice == 1 then
                 local ok, err = pcall(vim.cmd.write)
                 if not ok then return vim.notify(err, vim.log.levels.ERROR) end
+                if vim.bo.modified then return end
               end
             end
             -- last buffer in tab: quit instead of leaving an untitled buffer
@@ -196,14 +187,6 @@ return {
           desc = "Reveal in file tree",
         },
 
-        -- tables with just a `desc` key will be registered with which-key if it's installed
-        -- this is useful for naming menus
-        -- ["<Leader>b"] = { desc = "Buffers" },
-
-        -- setting a mapping to false will disable it
-        -- ["<C-S>"] = false,
-
-        -- from vimrc
         ["<Space>"] = "<Nop>",
         ["U"] = "<C-r>",
         ["<C-h>"] = "<C-w>h",
@@ -221,10 +204,10 @@ return {
         ["L"] = "20l",
         [">"] = ">>",
         ["<"] = "<<",
-        ["dH"] = "20dh",
-        ["dJ"] = "10dj",
-        ["dK"] = "10dk",
-        ["dL"] = "20dl",
+        ["dH"] = '"_d20h',
+        ["dJ"] = '"_d10j',
+        ["dK"] = '"_d10k',
+        ["dL"] = '"_d20l',
         ["d"] = '"_d',
         ["D"] = '"_D',
         ["x"] = '"_x',
@@ -263,10 +246,8 @@ return {
         ["<Tab>"] = { function() require("astrocore.buffer").nav(vim.v.count1) end, desc = "Next buffer" },
         ["<S-Tab>"] = { function() require("astrocore.buffer").nav(-vim.v.count1) end, desc = "Previous buffer" },
 
-        -- q works as Esc in visual mode
         ["q"] = "<Esc>",
 
-        -- from vimrc
         ["<LeftRelease>"] = "ygv",
         ["H"] = "20h",
         ["J"] = "10j",
@@ -278,8 +259,7 @@ return {
         ["D"] = '"_D',
         ["c"] = '"_c',
         ["C"] = '"_C',
-        ["p"] = '"_dP',
-        ["P"] = '"_dP',
+        ["p"] = "P",
 
         -- macOS-style movement
         ["<M-Left>"] = "b",

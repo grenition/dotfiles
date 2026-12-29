@@ -1,5 +1,3 @@
--- This file simply bootstraps the installation of Lazy.nvim and then calls other files for execution
--- This file doesn't necessarily need to be touched, BE CAUTIOUS editing this file and proceed at your own risk.
 local lazypath = vim.env.LAZY or vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
 
 if not (vim.env.LAZY or (vim.uv or vim.loop).fs_stat(lazypath)) then
@@ -15,7 +13,6 @@ end
 
 vim.opt.rtp:prepend(lazypath)
 
--- validate that lazy is available
 if not pcall(require, "lazy") then
   -- stylua: ignore
   vim.api.nvim_echo({ { ("Unable to load lazy from: %s\n"):format(lazypath), "ErrorMsg" }, { "Press any key to exit...", "MoreMsg" } }, true, {})
@@ -24,9 +21,6 @@ if not pcall(require, "lazy") then
 end
 
 local popup_theme = vim.env.TMUX_POPUP_THEME
-if popup_theme == "light" or popup_theme == "dark" then
-  vim.o.background = popup_theme
-end
+if popup_theme == "light" or popup_theme == "dark" then vim.o.background = popup_theme end
 
 require "lazy_setup"
-require "polish"

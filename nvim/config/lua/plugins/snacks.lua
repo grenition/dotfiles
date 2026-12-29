@@ -54,14 +54,15 @@ return {
     local snacks = require "snacks"
     vim.list_extend(snacks.config.image.formats, { "tif", "heif", "ico" })
     snacks.setup(opts)
-    if vim.env.ZELLIJ or #vim.api.nvim_list_uis() == 0 then return end
+    if not opts.image.enabled then return end
     if vim.env.HC_TERMINAL_ID then setup_herdr(snacks.image.terminal) end
     local ghostty = vim.env.TERM_PROGRAM == "ghostty" or vim.env.GHOSTTY_RESOURCES_DIR
     if vim.env.HC_TERMINAL_ID or ghostty or vim.env.KITTY_WINDOW_ID then setup_images(snacks.image) end
   end,
   opts = {
     image = {
-      enabled = true,
+      enabled = not vim.env.ZELLIJ and #vim.api.nvim_list_uis() > 0,
+      convert = { notify = true },
       doc = { enabled = true, inline = true },
     },
     indent = {
@@ -84,9 +85,6 @@ return {
         input = {
           keys = {
             ["<Esc>"] = { "close", mode = { "i", "n" } },
-            ["q"] = { "close", mode = { "i", "n" } },
-            ["j"] = { "list_down", mode = { "i", "n" } },
-            ["k"] = { "list_up", mode = { "i", "n" } },
           },
         },
       },
