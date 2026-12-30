@@ -3,6 +3,7 @@ import test from "node:test";
 import { herdr, Picker } from "./herdr.js";
 
 function open(scope) {
+  herdr.checking = () => false;
   herdr.props = () => ({ scope });
   const picker = new Picker();
   picker.init(null, {
@@ -48,12 +49,13 @@ test("waiting children promote their family; done children stay with a working p
     { address: "busy", status: "working" },
     { address: "parent", status: "idle" },
     { address: "ready", status: "done" },
-    { address: "child", parent: "busy", status: "done" },
+    { address: "child", pane: "p1", parent: "busy", status: "done" },
     { address: "pin", parent: "busy", status: "idle", pinned: true },
   ];
   const terminals = agents.map((a) => ({ ...a, state: "live" }));
   terminals.push(
-    { address: "wait", state: "live", parent: "parent", status: "blocked" },
+    { address: "wait", state: "live", parent: "parent", status: "error" },
+    { address: "finished", state: "live", parent: "busy", status: "done" },
     { address: "gone", state: "exited", parent: "parent" },
   );
   Object.assign(herdr, {
@@ -62,14 +64,15 @@ test("waiting children promote their family; done children stay with a working p
   });
   const picker = open("agents");
   assert.deepEqual(
-    picker.list().map((row) => [row.id, row.section, row.depth]),
+    picker.list().map((row) => [row.id, row.section, row.depth, row.status]),
     [
-      ["pin", "pinned", 0],
-      ["parent", "blocked", 0],
-      ["wait", "blocked", 1],
-      ["ready", "done", 0],
-      ["busy", "working", 0],
-      ["child", "working", 1],
+      ["pin", "pinned", 0, "idle"],
+      ["parent", "blocked", 0, "idle"],
+      ["wait", "blocked", 1, "blocked"],
+      ["ready", "done", 0, "done"],
+      ["busy", "working", 0, "working"],
+      ["child", "working", 1, "done"],
+      ["finished", "working", 1, "idle"],
     ],
   );
 });
@@ -116,7 +119,17 @@ test("spaces keep their identity when filtering by branch, folder or machine", (
     spaces: () => [
       { id: "a", name: "app", branch: "main", active: true },
       { id: "b", name: "👩‍💻 API", branch: "fix-42", folder: "/home/me/src" },
-      { id: "c", name: "tools", branch: "tools", machine: "server" },
+      {
+        id: "c",
+        name: "tools",
+        branch: "tools",
+        machine: "server",
+        folder: "/home/me2/src",
+      },
+      { id: "d", name: "mirror", folder: "/mnt/home/me/src" },
+      { id: "e", name: "home", folder: "/home/me" },
+      { id: "f", name: "local", folder: "" },
+      { id: "g", name: "remote", machine: "host", folder: "" },
     ],
     shared: (key) => key === "space.colors" && { b: "#123456" },
     home: () => "/home/me",
@@ -127,13 +140,32 @@ test("spaces keep their identity when filtering by branch, folder or machine", (
   });
   const picker = open("spaces");
   assert.equal(picker.selected.id, "a");
-  assert.deepEqual(ids(picker), ["a", "b", "c"]);
-  picker.input.value = () => "server";
-  assert.deepEqual(ids(picker), ["c"]);
-  picker.input.value = () => "~/src";
-  assert.deepEqual(ids(picker), ["b"]);
-  picker.input.value = () => "fix-42";
-  assert.deepEqual(ids(picker), ["b"]);
+  assert.deepEqual(ids(picker), ["a", "b", "c", "d", "e", "f", "g"]);
+  assert.deepEqual(picker.list().map((row) => row.detail), [
+    "",
+    "fix-42",
+    "server",
+    "",
+    "",
+    "",
+    "host",
+  ]);
+  picker.input.value = () => "/home/me/src";
+  assert.ok(ids(picker).includes("b"));
+  for (const [query, expected] of [
+    ["server", ["c"]],
+    ["~", ["b", "e", "f", "g"]],
+    ["local /home/me", ["f"]],
+    ["remote /home/me", []],
+    ["~/src", ["b"]],
+    ["~/sc", ["b"]],
+    ["api ~/src", ["b"]],
+    ["api /home/me/src", ["b"]],
+    ["fix-42", ["b"]],
+  ]) {
+    picker.input.value = () => query;
+    assert.deepEqual(ids(picker), expected, query);
+  }
   const cx = { notify() {}, stop_propagation() {} };
   picker.render().keyDown({ keystroke: "enter" }, cx);
   assert.deepEqual(calls, [["space.select", { id: "b" }]]);

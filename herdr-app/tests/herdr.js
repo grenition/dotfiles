@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 
 export const herdr = {};
 const bindings =
-  "agents checking closeOverlay exec focused hc home layout machines nextCommand notify openOverlay panes props readTextFile run setShared shared spaces terminals theme window writeTextFile".split(
+  "agents checking closeOverlay exec focused hc home layout machines nextCommand notify openOverlay panes props readTextFile run settings setShared shared spaces terminals theme window writeTextFile".split(
     " ",
   );
 const hooks = registerHooks({
@@ -24,9 +24,11 @@ const hooks = registerHooks({
             children(nodes) { this.nodes.push(...nodes); return this; },
             when(condition, apply) { return condition ? apply(this) : this; },
             on_key_down(fn) { this.keyDown = fn; return this; },
+            on_scroll_wheel(fn) { this.scrollWheel = fn; return this; },
             on_action(name, fn) { this[name] = fn; return this; },
           }, { get: (el, key, self) => el[key] ?? ((value) => { el.style[key] = value; return self; }) });
           export const svg = div, image = div;
+          export const PathBuilder = { fill: div }, Background = {};
           export const h_flex = () => div("row"), v_flex = () => div("column"), Input = { new: div };
           export const InputState = { new: () => ({ value: () => "", on() {} }) };
           export const ScrollHandle = { new: () => ({ scroll_to_item() {} }) };`,
@@ -45,6 +47,7 @@ export const { readTree, reflow } =
 export const { default: Workspace } = await import("../mods/workspace/main.js");
 export const { default: Picker } =
   await import("../mods/workspace-spaces/main.js");
+export const { default: Tabs } = await import("../mods/workspace-tabs/main.js");
 export const { default: WorkspaceGrid } =
   await import("../mods/workspace-grid/main.js");
 hooks.deregister();
@@ -66,7 +69,7 @@ export function mockCore(t, reply) {
     }
     if (program === "unlink") {
       files.delete(args[0]);
-      return { code: 0 };
+      return { code: 0, stdout: "" };
     }
     assert.equal(program, "sh");
     assert.equal(args[0], "-c");

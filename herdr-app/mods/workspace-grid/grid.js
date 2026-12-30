@@ -30,20 +30,20 @@ const DISABLED_KEY = "workspace.gridDisabled";
 const MAX_RETRIES = 10;
 const REFLOW_TIMEOUT = 1500;
 
-function report(error) {
-  notify({ title: "Grid", body: error.message, level: "error" });
+function report(id, body) {
+  if (panes().some((p) => p.tab === id))
+    notify({ title: "Grid", body, level: "error" });
 }
 
-function dimensions(tab) {
+function dimensions(view) {
   const byAddress = new Map(terminals().map((t) => [t.address, t]));
   const sizes = new Map();
-  for (const { pane, terminal, scroll } of tabPanes(tab)) {
+  for (const { pane, terminal, scroll } of view) {
     if (!terminal) continue;
     const term = byAddress.get(terminal);
-    sizes.set(localId(pane), {
-      rows: scroll?.len ?? term?.rows,
-      cols: term?.cols,
-    });
+    const rows = scroll?.len ?? term?.rows;
+    const cols = term?.cols;
+    if (rows != null || cols != null) sizes.set(localId(pane), { rows, cols });
   }
   return sizes;
 }
@@ -64,7 +64,7 @@ export class Grid {
   path = snapshotPath();
 
   stateFor(id) {
-    if (id && !this.tabs.has(id)) this.tabs.set(id, {});
+    if (id && !this.tabs.has(id)) this.tabs.set(id, { splitGeneration: 0 });
     return this.tabs.get(id);
   }
 
@@ -88,11 +88,18 @@ export class Grid {
   }
 
   // A reflow keeps the pane IDs. Wait for the view to adopt it before a native split.
-  async reflow(id, cx, root, action) {
+  async reflow(id, cx, root, action, isCurrent) {
     const state = this.tabs.get(id);
-    const previous = dimensions(id);
-    const expected = tabPanes(id).map((p) => localId(p.pane));
-    const version = await reflowDocument(id, action, expected);
+    const view = tabPanes(id);
+    const previous = dimensions(view);
+    if (!previous.size)
+      throw new Error("Grid needs a terminal pane to verify the new layout");
+    const expected = view.map((p) => localId(p.pane));
+    const version = await reflowDocument(id, action, expected, isCurrent).catch(
+      (error) => {
+        if (isCurrent()) throw error;
+      },
+    );
     if (!version || version === "stale") return version;
     if (!id.includes("/")) this.minVersion = Math.max(this.minVersion, version);
 
@@ -106,17 +113,17 @@ export class Grid {
       Math.max(...stacked.map((pane) => sizes.get(pane.id)?.rows ?? 0));
     let threshold = tallest(previous);
     let deadline = Date.now() + REFLOW_TIMEOUT;
-    while (state && this.tabs.get(id) === state) {
+    while (isCurrent()) {
       // A covered window can still render on demand. Verify sizes on the next frame.
       if (focused()?.tab !== id || appWindow()?.visible === false) {
         await new Promise((resolve) => {
           state.onFrame = resolve;
         });
-        if (this.tabs.get(id) !== state) return;
+        if (!isCurrent()) break;
         deadline = Date.now() + REFLOW_TIMEOUT;
       }
 
-      const current = dimensions(id);
+      const current = dimensions(tabPanes(id));
       if (stacked.length) {
         // A concurrent close can grow just one pane before the whole row is ready.
         const heights = [...current.values()].map((size) => size.rows);
@@ -125,19 +132,20 @@ export class Grid {
         threshold = Math.min(threshold, tallest(current));
       } else if (resized(previous, current)) return;
 
-      if (Date.now() >= deadline) {
-        this.abort(id, state);
-        throw new Error("The window has not applied the new layout");
-      }
+      if (Date.now() >= deadline)
+        return this.abort(id, state, "The window has not applied the new layout");
       await cx.sleep(20);
     }
+    // Core has saved the new tree, but queued splits may still see the old window.
+    state.splitGeneration++;
   }
 
   async enqueue(id, operation) {
+    const state = this.tabs.get(id);
     const task = Promise.resolve(this.queues.get(id))
       .then(operation)
       .catch((error) => {
-        if (panes().some((p) => p.tab === id)) report(error);
+        if (!state || this.tabs.get(id) === state) report(id, error.message);
       });
     this.queues.set(id, task);
     await task;
@@ -147,18 +155,18 @@ export class Grid {
   disable(id, closed = false) {
     const state = this.tabs.get(id);
     state?.timer?.cancel();
-    if (state?.onFrame) {
-      state.cancelled = true;
-      state.onFrame();
-    }
+    if (closed && state) state.splitGeneration++;
+    state?.onFrame?.();
     if (closed) this.tabs.delete(id);
     else this.tabs.set(id, null);
     if (!closed || !state) this.saveDisabled();
   }
 
-  abort(id, state) {
-    state.cancelled = true;
-    if (this.tabs.get(id) === state) this.disable(id);
+  abort(id, state, message) {
+    if (this.tabs.get(id) !== state) return;
+    state.splitGeneration++;
+    this.disable(id);
+    report(id, message);
   }
 
   toggle(cx) {
@@ -166,35 +174,40 @@ export class Grid {
     if (!id) return;
     if (this.stateFor(id)) return this.disable(id);
     unzoom(pane);
-    const state = {};
+    const state = { splitGeneration: 0 };
     this.tabs.set(id, state);
     this.saveDisabled();
     return this.enqueue(id, async () => {
       try {
-        const root = await this.readyTree(id, cx);
-        if (root) balance(id, root);
+        const root = await this.readyTree(id, cx, state);
+        if (root && this.tabs.get(id) === state) balance(id, root);
       } catch (error) {
-        this.abort(id, state);
-        throw error;
+        this.abort(id, state, error.message);
       }
     });
   }
 
-  async readyTree(tab, cx, direction, pending) {
+  async readyTree(tab, cx, state, direction, pending) {
+    const isCurrent = () => this.tabs.get(tab) === state;
     const action = direction ? "balance" : "start";
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      if ((!direction || attempt > 0) && !isCurrent()) return;
       const root = await this.tree(tab, attempt === MAX_RETRIES);
       if (matches(tab, root)) {
         const flatten =
           action === "start" &&
           root.children.length > 1 &&
           root.children.some((col) => col.type === "column");
+        // Disabling grid preserves queued splits that need no layout rewrite.
         if (!flatten && tiled(root)) return root;
+        if (!isCurrent()) return;
 
-        const result = await this.reflow(tab, cx, root, action);
+        const result = await this.reflow(tab, cx, root, action, isCurrent);
+        if (!isCurrent()) return;
         if (result !== "stale") {
           if (action === "start") return;
           const updated = await this.tree(tab);
+          if (!isCurrent()) return;
           if (tiled(updated) && matches(tab, updated)) return updated;
         }
       } else if (pending) {
@@ -222,10 +235,10 @@ export class Grid {
       });
     }
 
-    const pending = state.pending;
+    const { pending, splitGeneration } = state;
     const awaitingPane = pending && matches(tab, pending.root);
     return this.enqueue(tab, async () => {
-      if (state.cancelled) return;
+      if (state.splitGeneration !== splitGeneration) return;
       const previous = state.pending;
       const followFocus = previous && (awaitingPane || previous !== pending);
       if (followFocus) {
@@ -234,7 +247,8 @@ export class Grid {
           await cx.sleep(5);
       }
 
-      const root = await this.readyTree(tab, cx, direction, previous);
+      const root = await this.readyTree(tab, cx, state, direction, previous);
+      if (!root || state.splitGeneration !== splitGeneration) return;
       const current = focused();
       const source =
         followFocus && current?.tab === tab && current.pane ? current : origin;
@@ -244,6 +258,7 @@ export class Grid {
 
   update(all, cx) {
     const { width, height } = globalThis.window.viewport_size();
+    const active = focused()?.tab;
     const tabs = new Map();
     for (const space of all) {
       for (const tab of space.tabs) {
@@ -265,7 +280,7 @@ export class Grid {
       if (!state) continue;
 
       if (state.onFrame) {
-        if (focused()?.tab !== id) continue;
+        if (active !== id) continue;
         state.onFrame();
         state.onFrame = null;
       }
@@ -273,10 +288,10 @@ export class Grid {
       const previous = state.shape;
       if (
         previous &&
-        previous.width === width &&
-        previous.height === height &&
         previous.count === count &&
-        previous.zoomed === zoomed
+        previous.zoomed === zoomed &&
+        (id !== active ||
+          (previous.width === width && previous.height === height))
       )
         continue;
       state.shape = { width, height, count, zoomed };
@@ -336,7 +351,7 @@ export class Grid {
               : null;
           return balance(id, root, { restore });
         }
-        const result = await this.reflow(id, cx, root, "balance");
+        const result = await this.reflow(id, cx, root, "balance", isCurrent);
         if (result === "stale") retry(cx);
       });
     };

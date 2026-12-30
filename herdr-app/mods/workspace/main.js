@@ -9,8 +9,6 @@ import {
   panes,
   props,
   run,
-  setShared,
-  shared,
   spaces,
   terminals,
 } from "herdr";
@@ -62,8 +60,6 @@ async function command(action) {
     const popup = Popup.active;
     if (popup) popup.dock(splits[action]);
     else run("workspace-grid." + action);
-  } else if (action === "grid-toggle") {
-    run("workspace-grid.toggle");
   } else if (action === "new-space") {
     openOverlay({
       mod: "prompt",
@@ -95,8 +91,6 @@ export default class Workspace extends View {
       return;
     }
 
-    if (shared("workspace.panels")?.length !== 0)
-      setShared("workspace.panels", []);
     this.starting = true;
     cx.spawn(async (cx) => {
       for (;;) {
@@ -117,9 +111,7 @@ export default class Workspace extends View {
   render() {
     if (this.popup) {
       this.popup.update();
-      return div();
-    }
-    if (
+    } else if (
       this.starting &&
       machines().some((m) => !m.name && m.layout === "ready")
     ) {

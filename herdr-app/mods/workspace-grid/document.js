@@ -17,10 +17,14 @@ async function output(command, args = []) {
 }
 
 // Herdr's exec has no stdin. Keep the document out of argv and unlink it before sending.
-async function sendDocument(message) {
+async function sendDocument(message, isCurrent) {
   const path = await output("mktemp");
   try {
     await writeTextFile(path, message, "");
+    if (!isCurrent()) {
+      await output("unlink", [path]);
+      return;
+    }
     return await output("sh", [
       "-c",
       'exec < "$1" && unlink "$1" && exec hc connect',
@@ -39,20 +43,21 @@ function preserveNumbers(_key, value) {
   return value;
 }
 
-async function request(id, snapshot) {
+async function request(id, snapshot, isCurrent) {
   const method = snapshot ? "doc.set" : "doc.get";
   const on = id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null;
   const params = { name: "herdr-app", on, ...snapshot };
   const payload = { jsonrpc: "2.0", id: 1, method, params };
   const message = JSON.stringify(payload, preserveNumbers) + "\n";
   const stdout = snapshot
-    ? await sendDocument(message)
+    ? await sendDocument(message, isCurrent)
     : await output("sh", [
         "-c",
         'printf "%s" "$1" | hc connect',
         "grid",
         message,
       ]);
+  if (stdout === undefined) return;
   const { result, error } = JSON.parse(stdout);
   if (snapshot && error?.data?.kind === "conflict") return null;
   if (error) throw new Error(error.message);
@@ -91,9 +96,10 @@ export async function readTree(id, path, minVersion = 0) {
   return { root: tab.root, version: doc.version };
 }
 
-export async function reflow(id, action, expected) {
+export async function reflow(id, action, expected, isCurrent = () => true) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { doc, tab } = await loadTab(id);
+    if (!isCurrent()) return;
     const saved = blocks(tab.root);
     const samePanes =
       saved.length === expected.length &&
@@ -103,8 +109,9 @@ export async function reflow(id, action, expected) {
     const root = arrange(tab.root, action);
     if (JSON.stringify(root) === JSON.stringify(tab.root)) return;
     tab.root = root;
-    const updated = await request(id, doc);
+    const updated = await request(id, doc, isCurrent);
     if (updated) return updated.version;
+    if (!isCurrent()) return;
   }
   throw new Error("Layout changed while arranging panes");
 }

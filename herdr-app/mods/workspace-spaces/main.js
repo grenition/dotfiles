@@ -2,6 +2,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import {
   agents,
+  checking,
   closeOverlay,
   home,
   layout,
@@ -11,6 +12,7 @@ import {
   spaces,
   terminals,
   theme,
+  window,
 } from "herdr";
 
 const titles = { spaces: "Spaces", agents: "Agents" };
@@ -34,6 +36,7 @@ const statuses = {
   idle: "Idle",
 };
 const sections = Object.keys(statuses);
+const childStatus = { error: "blocked", done: "idle" };
 
 function familySection(agent, family) {
   if (agent.pinned) return "pinned";
@@ -71,7 +74,7 @@ function agentRows(order) {
       parent,
       space: agent?.space_name,
       program,
-      status: agent?.status ?? (t.status === "error" ? "blocked" : t.status),
+      status: agent?.status ?? childStatus[t.status] ?? t.status,
       since: agent?.since,
     });
     for (const child of children.get(t.address) ?? []) {
@@ -125,13 +128,17 @@ function spaceRows() {
       branch !== "main" &&
       branch !== "master" &&
       branch.toLowerCase() !== label.toLowerCase();
+    if (folder === "") folder = machine ? "~" : root;
+    const inHome =
+      !machine && (folder === root || folder?.startsWith(root + "/"));
     return {
       id,
       active,
       title: name,
       avatar: emoji ?? [...name][0]?.toUpperCase() ?? "?",
       color: color ?? "ansi6",
-      folder: folder?.replace(root, "~"),
+      folder,
+      homePath: inHome ? "~" + folder.slice(root.length) : "",
       detail: [machine, showBranch && branch].filter(Boolean).join(" · "),
     };
   });
@@ -301,7 +308,11 @@ export default class Picker extends View {
     this.input = InputState.new({ placeholder: "Filter..." });
     if (this.scope === "agents") {
       this.order = new Map();
-      cx.timer.every(30000, (cx) => cx.notify());
+      if (!checking()) {
+        cx.timer.every(30000, (cx) => {
+          if (window()?.visible) cx.notify();
+        });
+      }
     }
     const initial = this.list();
     this.selected = initial.find((row) => row.active) ?? initial[0];
@@ -326,6 +337,8 @@ export default class Picker extends View {
     if (!query) return list;
     return list
       .filter((row) => {
+        if (!isAgents && query.startsWith("~/"))
+          return matches(row.homePath.toLowerCase(), query);
         const fields = isAgents
           ? [
               row.title,
@@ -335,7 +348,7 @@ export default class Picker extends View {
               row.status,
               statuses[row.status],
             ]
-          : [row.title, row.detail, row.folder];
+          : [row.title, row.detail, row.folder, row.homePath];
         return matches(fields.join(" ").toLowerCase(), query);
       })
       .map((row) =>

@@ -40,19 +40,36 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
-function leadPane(panes, id) {
-  return (
-    panes.find((p) => p.tab === id && p.program?.agent) ??
-    panes.find((p) => p.tab === id)
-  );
+function leadPanesByTab() {
+  const leads = new Map();
+  for (const pane of panes()) {
+    const { tab } = pane;
+    const lead = leads.get(tab);
+    if (!lead || (!lead.program?.agent && pane.program?.agent)) {
+      leads.set(tab, pane);
+    }
+  }
+  return leads;
 }
+
+const programIcon = (program, color) =>
+  program.tint
+    ? svg(program.icon).size(14).text_color(color)
+    : image(program.icon).size(14);
+
+const spinner = (color) =>
+  svg("mods/workspace-chrome/spinner.svg")
+    .size(12)
+    .flex_none()
+    .text_color(color)
+    .spin(900);
 
 export default class Tabs extends View {
   init(_props, cx) {
     const hidden = props()?.hidden;
     if (hidden) {
       this.menu = {
-        ids: hidden,
+        ids: new Set(hidden),
         tabs: [],
         at: 0,
         focus: cx.focus_handle(),
@@ -100,8 +117,9 @@ export default class Tabs extends View {
   }
 
   wheel(e) {
+    const { y } = e.delta_lines ?? e.delta;
     if (e.delta_lines) {
-      if (e.delta_lines.y) run(e.delta_lines.y > 0 ? "tab.prev" : "tab.next");
+      if (y) run(y > 0 ? "tab.prev" : "tab.next");
       return;
     }
     const s = this.swipe,
@@ -109,30 +127,31 @@ export default class Tabs extends View {
     if (
       e.touch_phase === "started" ||
       now - s.at > 250 ||
-      e.delta.y * s.acc < 0
+      y * s.acc < 0
     )
       Object.assign(s, { acc: 0, steps: 0 });
+    if (!y) return;
     s.at = now;
-    s.acc += e.delta.y;
+    s.acc += y;
     const need = s.steps ? 60 : 20;
     if (Math.abs(s.acc) < need || now - s.last < 100) return;
     s.acc -= Math.sign(s.acc) * need;
     s.steps++;
     s.last = now;
-    run(e.delta.y > 0 ? "tab.prev" : "tab.next");
+    run(y > 0 ? "tab.prev" : "tab.next");
   }
 
   renderMenu(t) {
     const menu = this.menu;
     const close = () => closeOverlay(props().overlay);
     const tabs = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) =>
-      menu.ids.includes(tab.id),
+      menu.ids.has(tab.id),
     );
     if (!tabs.length) {
       close();
       return div();
     }
-    const allPanes = panes();
+    const leads = leadPanesByTab();
     const selected = menu.tabs[menu.at]?.id;
     const index = tabs.findIndex((tab) => tab.id === selected);
     const at = index >= 0 ? index : Math.min(menu.at, tabs.length - 1);
@@ -160,21 +179,22 @@ export default class Tabs extends View {
           .track_scroll(menu.scroll),
       )
       .on_key_down((e, cx) => {
-        if (e.key === "escape") close();
-        else if (["up", "down", "j", "k"].includes(e.key)) {
+        const key = e.keystroke;
+        if (key === "escape") close();
+        else if (["up", "down", "j", "k"].includes(key)) {
           menu.at =
             (menu.at +
-              (e.key === "down" || e.key === "j" ? 1 : tabs.length - 1)) %
+              (key === "down" || key === "j" ? 1 : tabs.length - 1)) %
             tabs.length;
           if (scrollable) menu.scroll.scroll_to_item(menu.at);
-        } else if (e.key === "enter") pick(tabs[menu.at]);
+        } else if (key === "enter") pick(tabs[menu.at]);
         else return;
         cx.stop_propagation();
         cx.notify();
       })
       .children(
         tabs.map((tab, i) => {
-          const lead = leadPane(allPanes, tab.id);
+          const lead = leads.get(tab.id);
           const program = lead?.program;
           return h_flex()
             .id(`hidden-tab-${tab.id}`)
@@ -195,22 +215,12 @@ export default class Tabs extends View {
                 .size(14)
                 .flex_none()
                 .when(Boolean(program?.icon), (el) =>
-                  el.child(
-                    program.tint
-                      ? svg(program.icon).size(14).text_color(t.muted)
-                      : image(program.icon).size(14),
-                  ),
+                  el.child(programIcon(program, t.muted)),
                 ),
             )
             .child(div().flex_1().min_w(0).truncate().child(label(tab, lead)))
             .when(tab.status === "working", (el) =>
-              el.child(
-                svg("mods/workspace-chrome/spinner.svg")
-                  .size(12)
-                  .flex_none()
-                  .text_color(t.working)
-                  .spin(900),
-              ),
+              el.child(spinner(t.working)),
             )
             .when(tab.status === "blocked" || tab.status === "done", (el) =>
               el.child(div().size(6).rounded(3).flex_none().bg(t[tab.status])),
@@ -241,16 +251,17 @@ export default class Tabs extends View {
     const selected = shown[active]?.id;
     const gridEnabled =
       selected != null && !shared("workspace.gridDisabled")?.includes(selected);
-    const allPanes = panes();
+    const leads = leadPanesByTab();
     const root = layout();
     const sidebar = root?.children?.find((node) => node.id === "sidebar");
     const w = window();
+    const zoom = settings().zoom;
     const lightsPadding =
       w?.platform === "macos" &&
       !w.fullscreen &&
       sidebar?.hidden &&
       root?.traffic_lights
-        ? (root.traffic_lights[0] + 64) / settings().zoom
+        ? (root.traffic_lights[0] + 64) / zoom
         : 0;
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
@@ -258,8 +269,7 @@ export default class Tabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     const indicatorWidth = gridEnabled ? GRID_INDICATOR_WIDTH : 0;
-    const rowWidth =
-      (this.rowWidth ?? Infinity) / settings().zoom - indicatorWidth;
+    const rowWidth = (this.rowWidth ?? Infinity) / zoom - indicatorWidth;
     const compact = rowWidth - Math.max(11, lightsPadding) - 40 < 90;
     const left = Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
@@ -267,24 +277,8 @@ export default class Tabs extends View {
     const narrowTab = tabWidth < 145;
 
     const stop = (_e, cx) => cx.stop_propagation();
-    const button = (id, icon, label, action) =>
-      div()
-        .id(id)
-        .size(28)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(6)
-        .text_color(t.muted)
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .accessibility_label(label)
-        .tooltip(label)
-        .on_mouse_down("left", stop)
-        .on_click(action)
-        .child(icon);
     const item = (c, i) => {
-      const lead = leadPane(allPanes, c.id);
+      const lead = leads.get(c.id);
       const program = lead?.program;
       const name = label(c, lead);
       const ink = c.active ? t.foreground : t.muted;
@@ -343,11 +337,7 @@ export default class Tabs extends View {
             div()
               .flex_none()
               .opacity(c.active ? 1 : 0.6)
-              .child(
-                program.tint
-                  ? svg(program.icon).size(14).text_color(ink)
-                  : image(program.icon).size(14),
-              ),
+              .child(programIcon(program, ink)),
           ),
         )
         .child(div().min_w(0).max_w(170).truncate().child(name))
@@ -360,13 +350,7 @@ export default class Tabs extends View {
           ),
         )
         .when(!squeeze && c.status === "working", (el) =>
-          el.child(
-            svg("mods/workspace-chrome/spinner.svg")
-              .size(12)
-              .flex_none()
-              .text_color(t.working)
-              .spin(900),
-          ),
+          el.child(spinner(t.working)),
         )
         .when(
           !squeeze && (c.status === "blocked" || c.status === "done"),
@@ -551,18 +535,28 @@ export default class Tabs extends View {
           .flex()
           .items_center()
           .child(
-            button(
-              "tab-new",
-              svg("mods/workspace-chrome/plus.svg").size(15),
-              "New tab",
-              () =>
+            div()
+              .id("tab-new")
+              .size(28)
+              .flex_none()
+              .flex()
+              .items_center()
+              .justify_center()
+              .rounded(6)
+              .text_color(t.muted)
+              .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .accessibility_label("New tab")
+              .tooltip("New tab")
+              .on_mouse_down("left", stop)
+              .on_click(() =>
                 openOverlay({
                   mod: "new-menu",
                   kind: "popup",
                   width: 250,
                   height: 512,
                 }),
-            ),
+              )
+              .child(svg("mods/workspace-chrome/plus.svg").size(15)),
           ),
       )
       .child(div().flex_1())

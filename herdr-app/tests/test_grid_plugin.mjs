@@ -21,7 +21,7 @@ function setup() {
   const scope = new AsyncLocalStorage();
   const listeners = new Map();
   const tasks = [];
-  const state = new Map();
+  const state = new Map([["workspace.panels", ["files", "changes"]]]);
   const actions = [];
   const focused = { tab: "tab", pane: "pane", terminal: "main" };
   const panes = [{ ...focused, focused: true }];
@@ -93,6 +93,11 @@ function setup() {
 
   return { actions, state, panes, terminals, press, mountPopup };
 }
+
+test("starting Workspace preserves the panel choices of other layouts", () => {
+  const { state } = setup();
+  assert.deepEqual(state.get("workspace.panels"), ["files", "changes"]);
+});
 
 test("prefix Shift+C asks for a name before creating a space", async () => {
   const { actions, press } = setup();

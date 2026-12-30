@@ -28,6 +28,18 @@ function mixedLayout(firstWeight = 1) {
   );
 }
 
+function nestedRow() {
+  return row(row(block("first"), block("middle")), block("last"));
+}
+
+function resizeWindow(t, update) {
+  t.mock.method(globalThis.window, "viewport_size", () => ({
+    width: 801,
+    height: 600,
+  }));
+  update();
+}
+
 function expectLayoutTimeout(t, cx, expectedErrors) {
   let now = 0;
   t.mock.method(Date, "now", () => now);
@@ -271,6 +283,59 @@ test("enabling grid waits for a closed pane to disappear from the snapshot", asy
   assert.deepEqual(actions, [resize("first", 1)]);
 });
 
+test("turning grid back off while reading a tab cancels activation", async (t) => {
+  const { actions, core, cx, grid } = setup(t, mixedLayout());
+  const read = herdr.readTextFile;
+  herdr.readTextFile = (path) => {
+    grid.toggle(cx);
+    return read(path);
+  };
+  grid.toggle(cx);
+  await grid.toggle(cx);
+  assert.deepEqual(herdr.shared(), ["tab"]);
+  assert.deepEqual(core.requests, []);
+  assert.deepEqual(actions, []);
+});
+
+test("disabling grid before sending a reflow leaves the saved layout alone", async (t) => {
+  const { actions, core, cx, grid } = setup(t, mixedLayout());
+  const write = herdr.writeTextFile;
+  herdr.writeTextFile = async (...args) => {
+    await write(...args);
+    grid.toggle(cx);
+  };
+  grid.toggle(cx);
+  await grid.toggle(cx);
+  assert.deepEqual(core.requests, ["doc.get"]);
+  assert.deepEqual(actions, []);
+});
+
+test("a failed activation read after disabling grid stays silent", async (t) => {
+  const { actions, cx, grid } = setup(t, mixedLayout());
+  herdr.readTextFile = async () => null;
+  herdr.exec = async () => {
+    grid.toggle(cx);
+    throw new Error("Temporary core error");
+  };
+  grid.toggle(cx);
+  await grid.toggle(cx);
+  assert.deepEqual(actions, []);
+});
+
+test("grid leaves a mod-only layout intact when it cannot measure the reflow", async (t) => {
+  const { core, cx, expectedErrors, grid, views } = setup(t, mixedLayout());
+  for (const pane of views) pane.terminal = null;
+  expectedErrors.push({
+    title: "Grid",
+    body: "Grid needs a terminal pane to verify the new layout",
+    level: "error",
+  });
+  grid.toggle(cx);
+  await grid.toggle(cx);
+  assert.deepEqual(core.requests, []);
+  assert.deepEqual(herdr.shared(), ["tab"]);
+});
+
 test("a split waits for reflow and ignores a stale tree with identical pane IDs", async (t) => {
   const { actions, core, cx, grid, split, views } = setup(t, mixedLayout());
   grid.toggle(cx);
@@ -475,6 +540,20 @@ test("closing two rapid splits checks core when the snapshot predates both", (t)
 test("a second close ignores snapshots older than the last core read", (t) =>
   closeBothSplits(t, true));
 
+test("resizing the window defers work on hidden tabs until selected", async (t) => {
+  const { actions, active, fire, timers, update } = setup(
+    t,
+    row(block("first", 2), block("last")),
+  );
+  active.tab = "other";
+  resizeWindow(t, update);
+  assert.equal(timers.size, 0);
+  active.tab = "tab";
+  update();
+  await fire();
+  assert.deepEqual(actions, [resize("first", 1)]);
+});
+
 test("resizing the window before a close settles still restores the split row", async (t) => {
   const { actions, fire, split, tabs, update, views } = setup(
     t,
@@ -488,11 +567,7 @@ test("resizing the window before a close settles still restores the split row", 
   views.splice(1, 1);
   tabs[0].panes--;
   update();
-  t.mock.method(globalThis.window, "viewport_size", () => ({
-    width: 801,
-    height: 600,
-  }));
-  update();
+  resizeWindow(t, update);
   await fire();
   assert.deepEqual(actions, [resize("first", 1)]);
 });
@@ -715,6 +790,70 @@ test("a queued split waits for a hidden tab to display its new layout", async (t
     ["pane.focus", { pane: "lower" }],
     ["terminal.open", { place: "right", folder: "/origin" }],
   ]);
+});
+
+for (const stage of ["write", "resize", "hidden frame"]) {
+  test(`disabling grid cancels nested splits during ${stage}`, async (t) => {
+    const { actions, core, cx, grid, split } = setup(t, nestedRow());
+    if (stage === "write") {
+      const write = herdr.writeTextFile;
+      herdr.writeTextFile = async (...args) => {
+        await write(...args);
+        grid.toggle(cx);
+      };
+    } else if (stage === "resize") {
+      cx.sleep = async () => grid.toggle(cx);
+    } else {
+      herdr.window = () => ({ visible: false });
+    }
+    const splitting = Promise.all([split("right"), split("right")]);
+    if (stage === "hidden frame") {
+      await new Promise(setImmediate);
+      grid.toggle(cx);
+    }
+    await splitting;
+    assert.deepEqual(actions, []);
+    assert.deepEqual(
+      core.requests,
+      stage === "write" ? ["doc.get"] : ["doc.get", "doc.set"],
+    );
+  });
+}
+
+test("a split cannot use a saved layout until the window applies it", async (t) => {
+  const { actions, core, cx, grid, split } = setup(t, mixedLayout());
+  grid.toggle(cx);
+  cx.sleep = async () => grid.toggle(cx);
+  await Promise.all([grid.toggle(cx), split("right")]);
+  assert.deepEqual(actions, []);
+  assert.deepEqual(core.requests, ["doc.get", "doc.set"]);
+});
+
+test("disabling grid stops a split retrying a stale snapshot", async (t) => {
+  const { actions, core, cx, grid, split, views } = setup(t, mixedLayout());
+  views.pop();
+  const read = t.mock.method(herdr, "readTextFile");
+  cx.sleep = async () => grid.toggle(cx);
+  await split("right");
+  assert.equal(read.mock.callCount(), 1);
+  assert.deepEqual(core.requests, []);
+  assert.deepEqual(actions, []);
+});
+
+test("zooming during a balance write cancels only the waiting splits", async (t) => {
+  const { actions, core, cx, fire, split, tabs, update } = setup(t, nestedRow());
+  core.onSave = () => {
+    tabs[0].zoomed = true;
+    update();
+  };
+  cx.sleep = () => assert.fail("waiting on an obsolete layout");
+  resizeWindow(t, update);
+  await Promise.all([fire(), split("right")]);
+  assert.deepEqual(actions, []);
+  assert.deepEqual(core.requests, ["doc.get", "doc.set"]);
+
+  await split("down");
+  assert.deepEqual(actions, [splitPane("first", "down")]);
 });
 
 test("a timed out activation never splits against the old visible stack", async (t) => {
